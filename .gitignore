@@ -41,3 +41,7 @@ next-env.d.ts
 
 # vitest
 /.vitest
+
+# scan corpus — real financial screenshots. Only redacted text is committed,
+# under src/core/scan/fixtures/.
+/scan-corpus
