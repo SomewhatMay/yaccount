@@ -5,6 +5,7 @@
  * instead of re-deriving it in Tailwind classes. If you find yourself hand-
  * rolling an eyebrow, a total or a money span, the primitive already exists.
  */
+export { AmountInput, type AmountInputProps } from "@/features/ui/AmountInput";
 export { CollapsibleSection } from "@/features/ui/CollapsibleSection";
 export { ConfirmDestructive } from "@/features/ui/ConfirmDestructive";
 export { Eyebrow } from "@/features/ui/Eyebrow";

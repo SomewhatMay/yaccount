@@ -4,7 +4,8 @@ import {
   createTransfer,
 } from "@/core/commands";
 import { splitIncome } from "@/core/engine/distribution";
-import { formatCents, parseDollars } from "@/core/money";
+import { hasArithmeticOperators, parseAmountExpression } from "@/core/arithmetic";
+import { formatCents } from "@/core/money";
 import type { Category, Container, DistributionPreset, Transaction } from "@/core/model";
 import type { Op, TransactionCreateOp } from "@/core/oplog";
 import { resolveAmount, type Sign } from "@/features/ledger/amount";
@@ -90,9 +91,13 @@ export function composeOp(
 
     let magnitude: number;
     try {
-      // A transfer's direction is the arrow, not the sign, so however it was
-      // typed we move a magnitude.
-      magnitude = Math.abs(parseDollars(draft.amountStr));
+      const parsed = parseAmountExpression(draft.amountStr);
+      if (hasArithmeticOperators(draft.amountStr) && parsed < 0) {
+        return err("Amount can't be negative.");
+      }
+      // A plain transfer's direction is the arrow, not the sign, so a plain
+      // magnitude is moved; negative arithmetic expressions are rejected.
+      magnitude = Math.abs(parsed);
     } catch {
       return err("Enter a valid amount.");
     }

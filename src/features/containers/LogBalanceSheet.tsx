@@ -3,7 +3,8 @@
 import { useMemo, useState } from "react";
 import { PencilIcon, Trash2Icon } from "lucide-react";
 import { recordSnapshot, removeSnapshot, updateSnapshot } from "@/core/commands";
-import { formatCents, parseDollars } from "@/core/money";
+import { parseAmountExpression } from "@/core/arithmetic";
+import { formatCents } from "@/core/money";
 import type { Container, ContainerSnapshot } from "@/core/model";
 import type { Op } from "@/core/oplog";
 import { cn } from "@/lib/utils";
@@ -22,7 +23,7 @@ import { DropdownMenuItem } from "@/components/ui/dropdown-menu";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { SheetFooter } from "@/components/ui/sheet";
-import { ResponsiveSheet, RowActions } from "@/features/ui";
+import { AmountInput, ResponsiveSheet, RowActions } from "@/features/ui";
 import { InlineError } from "@/features/ui/InlineError";
 import { todayIso } from "@/features/clock";
 import { Eyebrow } from "@/features/ui";
@@ -109,7 +110,7 @@ function BalanceHistory({
     setError("");
     let reported: number;
     try {
-      reported = parseDollars(amountStr);
+      reported = parseAmountExpression(amountStr);
     } catch {
       return setError("Enter a valid amount.");
     }
@@ -150,13 +151,12 @@ function BalanceHistory({
         </div>
         <div className="grid gap-1.5">
           <Label htmlFor="snapshot-amount">Reported value</Label>
-          <Input
+          <AmountInput
             id="snapshot-amount"
             value={amountStr}
-            onChange={(e) => setAmountStr(e.target.value)}
+            onValueChange={setAmountStr}
+            allowNegative
             placeholder="0.00"
-            inputMode="decimal"
-            className="tnum font-mono"
             aria-invalid={error ? "true" : undefined}
             aria-describedby={error ? "snapshot-error" : undefined}
           />

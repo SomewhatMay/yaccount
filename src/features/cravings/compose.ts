@@ -7,7 +7,7 @@ import {
   voidTransaction,
 } from "@/core/commands";
 import { activeRows, isTransfer } from "@/core/engine";
-import { parseDollars } from "@/core/money";
+import { parseAmountExpression } from "@/core/arithmetic";
 import {
   makeCravingWin,
   makeTransfer,
@@ -100,7 +100,7 @@ export function composeCravingWin(
 
   let amount: number;
   try {
-    amount = parseDollars(draft.amountStr);
+    amount = parseAmountExpression(draft.amountStr);
   } catch {
     return { status: "error", message: "Enter a valid amount." };
   }

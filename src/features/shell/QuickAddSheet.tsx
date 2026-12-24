@@ -6,6 +6,7 @@ import { toast } from "sonner";
 import { ArrowRightIcon, XIcon } from "lucide-react";
 import { createTemplate, logTemplateOps, removeTemplate } from "@/core/commands";
 import { splitIncome, usablePreset } from "@/core/engine/distribution";
+import { containerFillNeeded } from "@/core/engine/goals";
 import { rankShortcutsByUsage } from "@/core/engine/usage-ranking";
 import { formatCents } from "@/core/money";
 import type { Transaction } from "@/core/model";
@@ -19,13 +20,16 @@ import {
   dispatchManyAtom,
   distributionPresetsAtom,
   flashRowAtom,
+  goalsAtom,
   quickAddAtom,
   templatesAtom,
   transactionsAtom,
 } from "@/features/store";
 import { categoryColor } from "@/features/category-color";
 import { CategoryGlyph } from "@/features/category-icons";
-import { Eyebrow, Money, ResponsiveSheet } from "@/features/ui";
+import { AmountInput, Eyebrow, Money, ResponsiveSheet } from "@/features/ui";
+import { ContainerSelectItems } from "@/features/containers/ContainerSelectItems";
+import { FillContainerRow } from "@/features/ledger/FillContainerRow";
 import { SignToggle } from "@/features/ledger/SignToggle";
 import { CreationTextCombobox } from "@/features/ledger/CreationCombobox";
 import { useComposeFields, type ComposeKind } from "@/features/ledger/useComposeFields";
@@ -90,6 +94,7 @@ function QuickAddForm({
 }) {
   const categories = useAtomValue(categoriesAtom);
   const containers = useAtomValue(containersAtom);
+  const goals = useAtomValue(goalsAtom);
   const templates = useAtomValue(templatesAtom);
   const transactions = useAtomValue(transactionsAtom);
   const defaultContainerId = useAtomValue(defaultContainerIdAtom);
@@ -159,6 +164,15 @@ function QuickAddForm({
       },
     });
   }
+
+  const fillTarget = useMemo(() => {
+    if (f.kind !== "transfer" || !f.toContainerId) return null;
+    const needed = containerFillNeeded(f.toContainerId, goals, transactions);
+    if (!needed) return null;
+    const container = containers.find((c) => c.id === f.toContainerId);
+    if (!container) return null;
+    return { containerName: container.name, needed: needed.needed };
+  }, [f.kind, f.toContainerId, goals, transactions, containers]);
 
   const submitLabel =
     f.kind === "transfer"
@@ -240,22 +254,32 @@ function QuickAddForm({
 
       {/* The figure you are writing: mono and tabular like every amount in the
           app (§12.3), and big enough to be the only thing you look at. */}
-      <div className="flex items-center justify-center gap-1 py-1">
-        {f.kind !== "transfer" && (
-          <SignToggle sign={f.sign} onChange={f.setSign} className="size-10 text-xl" />
-        )}
-        <span className="text-muted-foreground tnum font-mono text-3xl" aria-hidden>
-          $
-        </span>
-        <Input
-          value={f.amountStr}
-          onChange={(e) => f.onAmountChange(e.target.value)}
-          placeholder="0.00"
-          inputMode="decimal"
-          aria-label="Amount"
-          className="tnum h-14 w-40 border-0 bg-transparent p-0 font-mono text-4xl shadow-none focus-visible:ring-0 md:text-4xl"
-        />
-      </div>
+      <AmountInput
+        value={f.amountStr}
+        onValueChange={f.onAmountChange}
+        onNegativeResult={
+          f.kind !== "transfer" ? () => f.setSign(f.sign === "-" ? "+" : "-") : undefined
+        }
+        align="center"
+        placeholder="0.00"
+        aria-label="Amount"
+        inputRowClassName="justify-center gap-1 py-1"
+        prefix={
+          <>
+            {f.kind !== "transfer" && (
+              <SignToggle
+                sign={f.sign}
+                onChange={f.setSign}
+                className="size-10 text-xl"
+              />
+            )}
+            <span className="text-muted-foreground tnum font-mono text-3xl" aria-hidden>
+              $
+            </span>
+          </>
+        }
+        className="h-14 w-44 border-0 bg-transparent p-0 text-4xl shadow-none focus-visible:ring-0 md:text-4xl"
+      />
       {f.distributionPreset && (
         <p
           className="text-muted-foreground -mt-4 flex items-center justify-center gap-1 text-xs"
@@ -376,11 +400,7 @@ function QuickAddForm({
                 <SelectValue placeholder="Container" />
               </SelectTrigger>
               <SelectContent>
-                {f.activeContainers.map((c) => (
-                  <SelectItem key={c.id} value={c.id}>
-                    {c.name}
-                  </SelectItem>
-                ))}
+                <ContainerSelectItems containers={f.activeContainers} />
               </SelectContent>
             </Select>
           </>
@@ -388,24 +408,26 @@ function QuickAddForm({
 
         {f.kind === "transfer" && (
           <>
-            <FieldLabel>
+            <FieldLabel className="self-start pt-2">
               <ArrowRightIcon className="mr-1 inline size-3" aria-hidden />
               To
             </FieldLabel>
-            <Select value={f.toContainerId} onValueChange={f.setToContainerId}>
-              <SelectTrigger aria-label="To container" className="h-9">
-                <SelectValue placeholder="To…" />
-              </SelectTrigger>
-              <SelectContent>
-                {f.activeContainers
-                  .filter((c) => c.id !== f.containerId)
-                  .map((c) => (
-                    <SelectItem key={c.id} value={c.id}>
-                      {c.name}
-                    </SelectItem>
-                  ))}
-              </SelectContent>
-            </Select>
+            <div className="min-w-0">
+              <Select value={f.toContainerId} onValueChange={f.setToContainerId}>
+                <SelectTrigger aria-label="To container" className="h-9 w-full">
+                  <SelectValue placeholder="To…" />
+                </SelectTrigger>
+                <SelectContent>
+                  <ContainerSelectItems
+                    containers={f.activeContainers.filter((c) => c.id !== f.containerId)}
+                  />
+                </SelectContent>
+              </Select>
+              <FillContainerRow
+                target={fillTarget}
+                onFill={(amount) => f.onAmountChange(amount)}
+              />
+            </div>
           </>
         )}
 
@@ -439,8 +461,18 @@ function QuickAddForm({
   );
 }
 
-function FieldLabel({ children }: { children: React.ReactNode }) {
-  return <span className="text-muted-foreground text-sm">{children}</span>;
+function FieldLabel({
+  children,
+  className,
+}: {
+  children: React.ReactNode;
+  className?: string;
+}) {
+  return (
+    <span className={`text-muted-foreground text-sm${className ? ` ${className}` : ""}`}>
+      {children}
+    </span>
+  );
 }
 
 /** A transfer has no direction to print — the arrow carries it (§12.2). */

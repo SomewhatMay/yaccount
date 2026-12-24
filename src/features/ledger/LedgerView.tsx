@@ -22,6 +22,7 @@ import {
   distributionPresetsAtom,
   flashRowAtom,
   flashedRowAtom,
+  goalsAtom,
   readyAtom,
   transactionsAtom,
   type FlashedRow,
@@ -62,6 +63,8 @@ import {
   sortContainersAlphabetically,
   sortCategoriesAlphabetically,
 } from "@/core/engine/usage-ranking";
+import { partitionArchivedGoalContainers } from "@/core/engine/archived-goal-containers";
+import { filterLedgerCategories } from "@/core/engine/ledger-category-filter";
 import { trailingDays } from "@/core/engine/period";
 import {
   formatEnteredTime,
@@ -139,6 +142,7 @@ export function LedgerView() {
   const ready = useAtomValue(readyAtom);
   const categories = useAtomValue(categoriesAtom);
   const containers = useAtomValue(containersAtom);
+  const goals = useAtomValue(goalsAtom);
   const transactions = useAtomValue(transactionsAtom);
   const flashed = useAtomValue(flashedRowAtom);
   const dispatch = useSetAtom(dispatchAtom);
@@ -163,7 +167,22 @@ export function LedgerView() {
   const [draft, setDraft] = useState<FilterDraft>(
     () => parseLedgerQuery(searchParams.toString()).draft,
   );
-  const filter = useMemo(() => toFilter(draft), [draft]);
+  const rankedCategories = useMemo(
+    () => sortCategoriesAlphabetically(categories.filter((c) => !c.is_archived)),
+    [categories],
+  );
+  const categoryFacetState = useMemo(
+    () => filterLedgerCategories(rankedCategories, draft.kinds, draft.categoryIds),
+    [rankedCategories, draft.kinds, draft.categoryIds],
+  );
+  const filter = useMemo(
+    () =>
+      toFilter({
+        ...draft,
+        categoryIds: categoryFacetState.effectiveCategoryIds,
+      }),
+    [draft, categoryFacetState.effectiveCategoryIds],
+  );
   const filtering = isFilterActive(filter);
 
   // A `focus=` link scrolls to and flashes one row (the same landing the ⌘K
@@ -292,13 +311,13 @@ export function LedgerView() {
     return byParent;
   }, [live, pieces, containers]);
   const splitOf = (t: Transaction) => splits.get(t.id) ?? null;
-  const rankedCategories = useMemo(
-    () => sortCategoriesAlphabetically(categories.filter((c) => !c.is_archived)),
-    [categories],
-  );
   const rankedContainers = useMemo(
     () => sortContainersAlphabetically(containers.filter((c) => !c.is_archived)),
     [containers],
+  );
+  const partitionedContainers = useMemo(
+    () => partitionArchivedGoalContainers(rankedContainers, goals),
+    [rankedContainers, goals],
   );
   const { rows, highlights } = useMemo(() => {
     const out = filterRegister(live, filter, { label: labelOf });
@@ -467,18 +486,33 @@ export function LedgerView() {
               label: "Category",
               selected: draft.categoryIds,
               onChange: (categoryIds) => setDraft((d) => ({ ...d, categoryIds })),
-              options: rankedCategories.map((c) => ({
+              options: categoryFacetState.visibleCategories.map((c) => ({
                 value: c.id,
                 label: c.name,
                 dot: categoryColor(c),
               })),
+              pausedOptions: categoryFacetState.pausedSelectedCategories.map((c) => ({
+                value: c.id,
+                label: c.name,
+                dot: categoryColor(c),
+              })),
+              pausedLabel: "Paused · other type",
+              emptyMessage: categoryFacetState.emptyReason ?? undefined,
             },
             {
               id: "container",
               label: "Wallet",
               selected: draft.containerIds,
               onChange: (containerIds) => setDraft((d) => ({ ...d, containerIds })),
-              options: rankedContainers.map((c) => ({ value: c.id, label: c.name })),
+              options: partitionedContainers.primary.map((c) => ({
+                value: c.id,
+                label: c.name,
+              })),
+              secondaryOptions: partitionedContainers.archivedGoal.map((c) => ({
+                value: c.id,
+                label: c.name,
+              })),
+              secondaryLabel: "Archived goals",
             },
             {
               id: "kind",

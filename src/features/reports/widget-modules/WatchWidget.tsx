@@ -1,9 +1,8 @@
 "use client";
 
 import { differenceInCalendarDays } from "date-fns";
-import type { FormEvent } from "react";
+import { useState, type FormEvent } from "react";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
 import {
   Select,
   SelectContent,
@@ -12,8 +11,11 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import type { CategoryWatch, ContainerWatch } from "@/core/engine";
-import { formatCents, parseDollars } from "@/core/money";
-import { Eyebrow, LeaderRow, Marginalia, Money } from "@/features/ui";
+import { parseAmountExpression } from "@/core/arithmetic";
+import { formatCents } from "@/core/money";
+import { sortContainersAlphabetically } from "@/core/engine/usage-ranking";
+import { ContainerSelectItems } from "@/features/containers/ContainerSelectItems";
+import { AmountInput, Eyebrow, LeaderRow, Marginalia, Money } from "@/features/ui";
 import { cn } from "@/lib/utils";
 import type { WidgetContext } from "../registry";
 import { watchSubjectOptions } from "../watch-subjects";
@@ -53,7 +55,7 @@ function saveFloor(event: FormEvent<HTMLFormElement>, context: WidgetContext): v
   const input = event.currentTarget.elements.namedItem("floor");
   if (!(input instanceof HTMLInputElement)) return;
   try {
-    const floor = parseDollars(input.value);
+    const floor = parseAmountExpression(input.value);
     input.setCustomValidity("");
     void context.saveInstanceSettings?.({ ...context.instanceSettings, floor });
   } catch {
@@ -82,11 +84,20 @@ function SubjectPicker({
         <SelectValue placeholder={`Choose a ${type}`} />
       </SelectTrigger>
       <SelectContent>
-        {options.map((option) => (
-          <SelectItem key={option.id} value={option.id}>
-            {option.name}
-          </SelectItem>
-        ))}
+        {type === "container" ? (
+          <ContainerSelectItems
+            containers={sortContainersAlphabetically(
+              context.containers.filter((container) => !container.is_archived),
+            )}
+            goals={context.goals}
+          />
+        ) : (
+          options.map((option) => (
+            <SelectItem key={option.id} value={option.id}>
+              {option.name}
+            </SelectItem>
+          ))
+        )}
       </SelectContent>
     </Select>
   );
@@ -199,36 +210,45 @@ function FloorEditor({
   context: WidgetContext;
   floor: number | null;
 }) {
+  const [floorStr, setFloorStr] = useState(
+    floor === null ? "" : (floor / 100).toFixed(2),
+  );
   return (
     <form
-      className="mt-2 flex flex-wrap items-end gap-2"
+      className="mt-2 flex flex-wrap items-start gap-2"
       onSubmit={(event) => saveFloor(event, context)}
     >
       <label className="grid gap-1">
         <span className="text-muted-foreground">Floor amount</span>
-        <Input
+        <AmountInput
           name="floor"
-          inputMode="decimal"
           aria-label="Container floor amount"
-          defaultValue={floor === null ? "" : (floor / 100).toFixed(2)}
+          value={floorStr}
+          onValueChange={setFloorStr}
+          allowNegative
           placeholder="0.00"
-          className="h-8 w-32 font-mono"
+          className="h-8 w-32"
         />
       </label>
-      <Button type="submit" size="sm" className="h-8">
-        Save floor
-      </Button>
-      {floor !== null && (
-        <Button
-          type="button"
-          variant="ghost"
-          size="sm"
-          className="h-8"
-          onClick={() => saveWithoutFloor(context)}
-        >
-          Remove floor
+      <div className="flex items-center gap-2 pt-5">
+        <Button type="submit" size="sm" className="h-8">
+          Save floor
         </Button>
-      )}
+        {floor !== null && (
+          <Button
+            type="button"
+            variant="ghost"
+            size="sm"
+            className="h-8"
+            onClick={() => {
+              setFloorStr("");
+              saveWithoutFloor(context);
+            }}
+          >
+            Remove floor
+          </Button>
+        )}
+      </div>
     </form>
   );
 }

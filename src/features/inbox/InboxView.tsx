@@ -18,6 +18,7 @@ import {
   distributionPresetsAtom,
   flashRowAtom,
   flashedRowAtom,
+  goalsAtom,
   readyAtom,
   recurringRulesAtom,
   transactionsAtom,
@@ -34,6 +35,7 @@ import {
   sortContainersAlphabetically,
   sortCategoriesAlphabetically,
 } from "@/core/engine/usage-ranking";
+import { partitionArchivedGoalContainers } from "@/core/engine/archived-goal-containers";
 import { formatCents } from "@/core/money";
 import type { Container, DistributionPreset, Transaction } from "@/core/model";
 import { cn } from "@/lib/utils";
@@ -90,6 +92,7 @@ export function InboxView() {
   const transactions = useAtomValue(transactionsAtom);
   const categories = useAtomValue(categoriesAtom);
   const containers = useAtomValue(containersAtom);
+  const goals = useAtomValue(goalsAtom);
   const rules = useAtomValue(recurringRulesAtom);
   const presets = useAtomValue(distributionPresetsAtom);
   const dispatch = useSetAtom(dispatchAtom);
@@ -113,6 +116,10 @@ export function InboxView() {
   const rankedContainers = useMemo(
     () => sortContainersAlphabetically(containers.filter((c) => !c.is_archived)),
     [containers],
+  );
+  const partitionedContainers = useMemo(
+    () => partitionArchivedGoalContainers(rankedContainers, goals),
+    [rankedContainers, goals],
   );
 
   const nameOf = useMemo(() => {
@@ -264,7 +271,15 @@ export function InboxView() {
               label: "Wallet",
               selected: draft.containerIds,
               onChange: (containerIds) => setDraft((d) => ({ ...d, containerIds })),
-              options: rankedContainers.map((c) => ({ value: c.id, label: c.name })),
+              options: partitionedContainers.primary.map((c) => ({
+                value: c.id,
+                label: c.name,
+              })),
+              secondaryOptions: partitionedContainers.archivedGoal.map((c) => ({
+                value: c.id,
+                label: c.name,
+              })),
+              secondaryLabel: "Archived goals",
             },
             {
               id: "category",

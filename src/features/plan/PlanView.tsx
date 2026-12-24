@@ -3,7 +3,7 @@
 import { useMemo, useState } from "react";
 import { useAtomValue, useSetAtom } from "jotai";
 import { PencilIcon } from "lucide-react";
-import { parseDollars } from "@/core/money";
+import { parseAmountExpression } from "@/core/arithmetic";
 import { monthlyPlan } from "@/core/engine/plan";
 import { setSetting } from "@/core/commands";
 import { categoryColorFor } from "@/features/category-color";
@@ -20,6 +20,7 @@ import {
 } from "@/features/store";
 import { cn } from "@/lib/utils";
 import {
+  AmountInput,
   Eyebrow,
   PageHeader,
   FigureSkeleton,
@@ -30,7 +31,6 @@ import {
   RuledTotal,
 } from "@/features/ui";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
 import { todayIso } from "@/features/clock";
 import { InlineError } from "@/features/ui/InlineError";
 import { DistributionsCard } from "@/features/plan/DistributionsCard";
@@ -92,10 +92,11 @@ export function PlanView() {
     let cents = 0;
     if (incomeStr.trim()) {
       try {
-        cents = parseDollars(incomeStr);
+        cents = parseAmountExpression(incomeStr);
       } catch {
         return setIncomeError("Enter a valid amount.");
       }
+      if (cents < 0) return setIncomeError("Expected income can't be negative.");
     }
     await dispatch(setSetting(expectedIncomeKey(yearMonth), String(cents)));
     setEditingIncome(false);
@@ -153,14 +154,14 @@ export function PlanView() {
           </div>
           {editingIncome ? (
             <div className="flex flex-col items-end gap-1.5">
-              <div className="flex items-center gap-1.5">
-                <Input
+              <div className="flex items-start gap-1.5">
+                <AmountInput
                   autoFocus
+                  align="right"
                   value={incomeStr}
-                  onChange={(e) => setIncomeStr(e.target.value)}
+                  onValueChange={setIncomeStr}
                   placeholder="0.00"
-                  inputMode="decimal"
-                  className="tnum h-8 w-28 font-mono"
+                  className="h-8 w-28"
                   aria-invalid={incomeError ? "true" : undefined}
                   aria-describedby={incomeError ? "expected-income-error" : undefined}
                   onKeyDown={(e) => {

@@ -16,6 +16,7 @@ import {
   defaultContainerIdAtom,
   dispatchAtom,
   flashRowAtom,
+  goalsAtom,
   readyAtom,
   reportedBalanceContainerIdAtom,
   snapshotsAtom,
@@ -30,6 +31,7 @@ import {
   updateContainer,
 } from "@/core/commands";
 import { containerBalance, netContributions } from "@/core/engine/balances";
+import { partitionArchivedGoalContainers } from "@/core/engine/archived-goal-containers";
 import { formatCents } from "@/core/money";
 import {
   GENERAL_CONTAINER_ID,
@@ -75,6 +77,7 @@ import {
 import {
   CollapsibleSection,
   EmptyState,
+  Eyebrow,
   ListSkeleton,
   Money,
   PageHeader,
@@ -118,6 +121,7 @@ const NO_FILTER: ContainerDraft = { text: "", kinds: [], counted: [], states: []
 export function ContainersView() {
   const ready = useAtomValue(readyAtom);
   const containers = useAtomValue(containersAtom);
+  const goals = useAtomValue(goalsAtom);
   const transactions = useAtomValue(transactionsAtom);
   const snapshots = useAtomValue(snapshotsAtom);
   const defaultId = useAtomValue(defaultContainerIdAtom);
@@ -152,6 +156,10 @@ export function ContainersView() {
   );
 
   const active = useMemo(() => shown.filter((c) => !c.is_archived), [shown]);
+  const { primary: primaryActive, archivedGoal: archivedGoalActive } = useMemo(
+    () => partitionArchivedGoalContainers(active, goals),
+    [active, goals],
+  );
   const archived = useMemo(() => shown.filter((c) => c.is_archived), [shown]);
 
   const latestSnapshot = useMemo(() => {
@@ -290,21 +298,50 @@ export function ContainersView() {
             </EmptyState>
           )
         ) : (
-          active.map((c, i) => (
-            <ContainerRow
-              key={c.id}
-              container={c}
-              divider={i > 0}
-              balance={balanceOf(c)}
-              siblings={containers}
-              contributed={netContributions(transactions, c.id)}
-              snapshot={latestSnapshot.get(c.id)}
-              isDefault={c.id === defaultId}
-              onDispatch={dispatch}
-              onLogBalance={() => reportBalance(c.id)}
-              onArchive={() => setArchiving(c)}
-            />
-          ))
+          <>
+            {primaryActive.map((c, i) => (
+              <ContainerRow
+                key={c.id}
+                container={c}
+                divider={i > 0}
+                balance={balanceOf(c)}
+                siblings={containers}
+                contributed={netContributions(transactions, c.id)}
+                snapshot={latestSnapshot.get(c.id)}
+                isDefault={c.id === defaultId}
+                onDispatch={dispatch}
+                onLogBalance={() => reportBalance(c.id)}
+                onArchive={() => setArchiving(c)}
+              />
+            ))}
+            {archivedGoalActive.length > 0 && (
+              <div
+                className={cn(primaryActive.length > 0 && "border-t")}
+                data-testid="archived-goals-section"
+              >
+                <div className="bg-surface-sunken/70 border-b px-5 py-2">
+                  <Eyebrow as="h2" className="text-[0.625rem]">
+                    Archived goals
+                  </Eyebrow>
+                </div>
+                {archivedGoalActive.map((c, i) => (
+                  <ContainerRow
+                    key={c.id}
+                    container={c}
+                    divider={i > 0}
+                    balance={balanceOf(c)}
+                    siblings={containers}
+                    contributed={netContributions(transactions, c.id)}
+                    snapshot={latestSnapshot.get(c.id)}
+                    isDefault={c.id === defaultId}
+                    onDispatch={dispatch}
+                    onLogBalance={() => reportBalance(c.id)}
+                    onArchive={() => setArchiving(c)}
+                  />
+                ))}
+              </div>
+            )}
+          </>
         )}
       </div>
 

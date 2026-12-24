@@ -45,6 +45,14 @@ export interface Facet {
   options: FacetOption[];
   selected: string[];
   onChange: (values: string[]) => void;
+  /** Optional lower-priority group shown after a divider (e.g. "Archived goals"). */
+  secondaryOptions?: FacetOption[];
+  secondaryLabel?: string;
+  /** Selected options temporarily paused by another facet (dimmed, still uncheckable). */
+  pausedOptions?: FacetOption[];
+  pausedLabel?: string;
+  /** Shown when `options` (and `secondaryOptions`) are empty. */
+  emptyMessage?: string;
 }
 
 export interface RangeField {
@@ -188,39 +196,58 @@ function FacetChip({ facet }: { facet: Facet }) {
         {active && <span className="tnum ml-1 font-mono">{facet.selected.length}</span>}
       </PopoverTrigger>
       <PopoverContent align="start" className="max-h-72 gap-0 overflow-y-auto p-1.5">
-        {facet.options.length === 0 && (
-          <p className="text-muted-foreground px-2 py-2 text-xs">Nothing to filter by.</p>
-        )}
-        {facet.options.map((o) => {
-          const id = `${uid}-${o.value}`;
-          return (
-            <div key={o.value} className="hover:bg-accent relative flex rounded-lg">
-              {/* The LABEL is the whole row — full width, full height — and the
-                  checkbox sits on top of it. Anything else leaves dead pixels
-                  inside the hover highlight: the row looks pressable right to
-                  its edges, so it has to be pressable right to its edges. */}
-              <Checkbox
-                id={id}
+        {facet.options.length === 0 &&
+          (!facet.secondaryOptions || facet.secondaryOptions.length === 0) && (
+            <p className="text-muted-foreground px-2 py-2 text-xs">
+              {facet.emptyMessage ?? "Nothing to filter by."}
+            </p>
+          )}
+        {facet.options.map((o) => (
+          <FacetOptionRow
+            key={o.value}
+            uid={uid}
+            option={o}
+            checked={facet.selected.includes(o.value)}
+            onToggle={() => toggle(o.value)}
+          />
+        ))}
+        {facet.secondaryOptions && facet.secondaryOptions.length > 0 && (
+          <div className={cn(facet.options.length > 0 && "mt-1 border-t pt-1")}>
+            {facet.secondaryLabel && (
+              <p className="text-muted-foreground px-2 py-1 text-[11px] font-medium">
+                {facet.secondaryLabel}
+              </p>
+            )}
+            {facet.secondaryOptions.map((o) => (
+              <FacetOptionRow
+                key={o.value}
+                uid={uid}
+                option={o}
                 checked={facet.selected.includes(o.value)}
-                onCheckedChange={() => toggle(o.value)}
-                className="absolute top-1/2 left-2 -translate-y-1/2"
+                onToggle={() => toggle(o.value)}
               />
-              <Label
-                htmlFor={id}
-                className="w-full cursor-pointer overflow-hidden py-2 pr-2 pl-8 font-normal"
-              >
-                {o.dot && (
-                  <span
-                    className="size-2 shrink-0 rounded-full"
-                    style={{ backgroundColor: o.dot }}
-                    aria-hidden
-                  />
-                )}
-                <span className="truncate">{o.label}</span>
-              </Label>
-            </div>
-          );
-        })}
+            ))}
+          </div>
+        )}
+        {facet.pausedOptions && facet.pausedOptions.length > 0 && (
+          <div className="mt-1 border-t pt-1">
+            {facet.pausedLabel && (
+              <p className="text-muted-foreground px-2 py-1 text-[11px] font-medium">
+                {facet.pausedLabel}
+              </p>
+            )}
+            {facet.pausedOptions.map((o) => (
+              <FacetOptionRow
+                key={o.value}
+                uid={uid}
+                option={o}
+                checked={facet.selected.includes(o.value)}
+                onToggle={() => toggle(o.value)}
+                dimmed
+              />
+            ))}
+          </div>
+        )}
         {active && (
           <Button
             variant="ghost"
@@ -233,6 +260,51 @@ function FacetChip({ facet }: { facet: Facet }) {
         )}
       </PopoverContent>
     </Popover>
+  );
+}
+
+function FacetOptionRow({
+  uid,
+  option,
+  checked,
+  onToggle,
+  dimmed = false,
+}: {
+  uid: string;
+  option: FacetOption;
+  checked: boolean;
+  onToggle: () => void;
+  dimmed?: boolean;
+}) {
+  const id = `${uid}-${option.value}`;
+  return (
+    <div
+      className={cn("hover:bg-accent relative flex rounded-lg", dimmed && "opacity-60")}
+    >
+      {/* The LABEL is the whole row — full width, full height — and the
+          checkbox sits on top of it. Anything else leaves dead pixels
+          inside the hover highlight: the row looks pressable right to
+          its edges, so it has to be pressable right to its edges. */}
+      <Checkbox
+        id={id}
+        checked={checked}
+        onCheckedChange={onToggle}
+        className="absolute top-1/2 left-2 -translate-y-1/2"
+      />
+      <Label
+        htmlFor={id}
+        className="w-full cursor-pointer overflow-hidden py-2 pr-2 pl-8 font-normal"
+      >
+        {option.dot && (
+          <span
+            className="size-2 shrink-0 rounded-full"
+            style={{ backgroundColor: option.dot }}
+            aria-hidden
+          />
+        )}
+        <span className="truncate">{option.label}</span>
+      </Label>
+    </div>
   );
 }
 
