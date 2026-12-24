@@ -12,6 +12,8 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import { sortContainersAlphabetically } from "@/core/engine/usage-ranking";
+import { ContainerSelectItems } from "@/features/containers/ContainerSelectItems";
 import { ResponsiveSheet } from "@/features/ui";
 import { cn } from "@/lib/utils";
 import type { DashboardWidgetEntry, DashboardWidgetInstance } from "./dashboard-layout";
@@ -218,11 +220,20 @@ function SubjectWidgetCard({
             <SelectValue placeholder={`Choose ${subjectType}`} />
           </SelectTrigger>
           <SelectContent>
-            {options.map((option) => (
-              <SelectItem key={option.id} value={option.id}>
-                {option.name}
-              </SelectItem>
-            ))}
+            {subjectType === "container" ? (
+              <ContainerSelectItems
+                containers={sortContainersAlphabetically(
+                  context.containers.filter((container) => !container.is_archived),
+                )}
+                goals={context.goals}
+              />
+            ) : (
+              options.map((option) => (
+                <SelectItem key={option.id} value={option.id}>
+                  {option.name}
+                </SelectItem>
+              ))
+            )}
           </SelectContent>
         </Select>
         <Button

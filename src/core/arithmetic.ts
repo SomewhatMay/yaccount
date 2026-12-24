@@ -225,7 +225,11 @@ export function roundDollarsToCents(dollars: number): Cents {
  */
 export function parseAmountExpression(input: string): Cents {
   if (!hasArithmeticOperators(input)) {
-    return parseDollars(input);
+    const normalized = input
+      .trim()
+      .replace(/^\+\s*/, "")
+      .replace(/^[-−]\s*/, "-");
+    return parseDollars(normalized);
   }
   const evaluated = evaluateArithmetic(input);
   if (evaluated === null) {

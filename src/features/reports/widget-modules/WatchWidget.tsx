@@ -1,8 +1,9 @@
 "use client";
 
 import { differenceInCalendarDays } from "date-fns";
-import { useState, type FormEvent } from "react";
+import { useId, useState, type FormEvent } from "react";
 import { Button } from "@/components/ui/button";
+import { Label } from "@/components/ui/label";
 import {
   Select,
   SelectContent,
@@ -210,6 +211,7 @@ function FloorEditor({
   context: WidgetContext;
   floor: number | null;
 }) {
+  const floorId = useId();
   const [floorStr, setFloorStr] = useState(
     floor === null ? "" : (floor / 100).toFixed(2),
   );
@@ -218,9 +220,12 @@ function FloorEditor({
       className="mt-2 flex flex-wrap items-start gap-2"
       onSubmit={(event) => saveFloor(event, context)}
     >
-      <label className="grid gap-1">
-        <span className="text-muted-foreground">Floor amount</span>
+      <div className="grid gap-1">
+        <Label htmlFor={floorId} className="text-muted-foreground font-normal">
+          Floor amount
+        </Label>
         <AmountInput
+          id={floorId}
           name="floor"
           aria-label="Container floor amount"
           value={floorStr}
@@ -229,7 +234,7 @@ function FloorEditor({
           placeholder="0.00"
           className="h-8 w-32"
         />
-      </label>
+      </div>
       <div className="flex items-center gap-2 pt-5">
         <Button type="submit" size="sm" className="h-8">
           Save floor

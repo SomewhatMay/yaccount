@@ -95,6 +95,15 @@ describe("parseAmountExpression", () => {
     expect(parseAmountExpression("1.005")).toBe(101);
   });
 
+  it("handles unary +, spaced -, and unicode minus in plain signed inputs", () => {
+    expect(parseAmountExpression("+50")).toBe(5000);
+    expect(parseAmountExpression("- 50")).toBe(-5000);
+    expect(parseAmountExpression("−50")).toBe(-5000);
+    expect(parseAmountExpression("− 12.34")).toBe(-1234);
+    expect(parseAmountExpression("+ 1.005")).toBe(101);
+    expect(Object.is(parseAmountExpression("−0"), 0)).toBe(true);
+  });
+
   it("throws on invalid or unsafe expressions", () => {
     expect(() => parseAmountExpression("10 / 0")).toThrow();
     expect(() => parseAmountExpression("10 +")).toThrow();

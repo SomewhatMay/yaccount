@@ -698,11 +698,7 @@ function TransferForm({
               <SelectValue placeholder="From">{from?.name}</SelectValue>
             </SelectTrigger>
             <SelectContent>
-              {wallets.map((c) => (
-                <SelectItem key={c.id} value={c.id}>
-                  {c.name}
-                </SelectItem>
-              ))}
+              <ContainerSelectItems containers={wallets} goals={goals} />
             </SelectContent>
           </Select>
         </div>
