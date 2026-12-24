@@ -107,4 +107,27 @@ describe("resolveAmount — garbage in, error out", () => {
     expect(splitSign(" -10 ")).toEqual({ sign: "-", rest: "10" });
     expect(splitSign("   ")).toEqual({ sign: null, rest: "" });
   });
+
+  it("splitSign does not strip unary minus from an arithmetic expression", () => {
+    expect(splitSign("-10 + 25")).toEqual({ sign: null, rest: "-10 + 25" });
+    expect(splitSign("10 - 25")).toEqual({ sign: null, rest: "10 - 25" });
+  });
+
+  it("resolveAmount evaluates arithmetic expressions and flips sign on negative result", () => {
+    expect(resolveAmount("100 + 13%", "expense", "-")).toEqual({
+      ok: true,
+      signed: -11300,
+      unusual: false,
+    });
+    expect(resolveAmount("10 - 25", "expense", "-")).toEqual({
+      ok: true,
+      signed: 1500,
+      unusual: true,
+    });
+    expect(resolveAmount("10 - 25", "income", "+")).toEqual({
+      ok: true,
+      signed: -1500,
+      unusual: true,
+    });
+  });
 });

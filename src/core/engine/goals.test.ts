@@ -10,6 +10,7 @@ import {
   isAchieved,
   projectedCompletion,
   wholeMonthsUntil,
+  containerFillNeeded,
 } from "@/core/engine";
 
 const CLOTHING = "clothing";
@@ -270,5 +271,118 @@ describe("isAchieved (§5.9.6 — spend_down completes and closes)", () => {
     expect(isAchieved(goal, [contribute(20000, "2026-02-01", "c1")])).toBe(true);
     expect(isAchieved(goal, [contribute(22000, "2026-02-01", "c1")])).toBe(true); // >100% ok
     expect(isAchieved(goal, [contribute(19000, "2026-02-01", "c1")])).toBe(false);
+  });
+});
+
+describe("containerFillNeeded", () => {
+  it("computes target - goalBasis for a spend_down goal (spending does not re-inflate fill)", () => {
+    const goal = makeGoal({
+      id: "g-cloth",
+      container_id: CLOTHING,
+      kind: "spend_down",
+      mode: "deadline",
+      target_amount: 100000,
+      deadline: "2026-12-31",
+      created_date: "2026-01-01",
+    });
+    const txns = [
+      contribute(60000, "2026-02-01", "c1"),
+      spend(20000, "2026-03-01", "e1"),
+    ];
+    expect(containerFillNeeded(CLOTHING, [goal], txns)).toEqual({
+      goal,
+      needed: 40000,
+    });
+  });
+
+  it("computes target - live balance for a reserve goal", () => {
+    const goal = makeGoal({
+      id: "g-res",
+      container_id: CLOTHING,
+      kind: "reserve",
+      mode: "deadline",
+      target_amount: 100000,
+      deadline: "2026-12-31",
+      created_date: "2026-01-01",
+    });
+    const txns = [
+      contribute(60000, "2026-02-01", "c1"),
+      spend(20000, "2026-03-01", "e1"),
+    ];
+    expect(containerFillNeeded(CLOTHING, [goal], txns)).toEqual({
+      goal,
+      needed: 60000,
+    });
+  });
+
+  it("excludes the specified transfer id when editing an existing transfer", () => {
+    const goal = makeGoal({
+      id: "g-cloth",
+      container_id: CLOTHING,
+      kind: "spend_down",
+      mode: "deadline",
+      target_amount: 100000,
+      deadline: "2026-12-31",
+      created_date: "2026-01-01",
+    });
+    const txns = [
+      contribute(30000, "2026-02-01", "c1"),
+      contribute(25000, "2026-03-01", "c2"),
+    ];
+    expect(containerFillNeeded(CLOTHING, [goal], txns, "c2")).toEqual({
+      goal,
+      needed: 70000,
+    });
+  });
+
+  it("returns null when already funded, target is null, or goal is inactive/archived", () => {
+    const funded = makeGoal({
+      id: "g1",
+      container_id: CLOTHING,
+      kind: "spend_down",
+      mode: "deadline",
+      target_amount: 50000,
+      deadline: "2026-12-31",
+      created_date: "2026-01-01",
+    });
+    expect(
+      containerFillNeeded(CLOTHING, [funded], [contribute(50000, "2026-02-01", "c1")]),
+    ).toBeNull();
+
+    const noTarget = makeGoal({
+      id: "g2",
+      container_id: CLOTHING,
+      kind: "spend_down",
+      mode: "passive",
+      target_amount: null,
+      created_date: "2026-01-01",
+    });
+    expect(containerFillNeeded(CLOTHING, [noTarget], [])).toBeNull();
+
+    const archived = {
+      ...makeGoal({
+        id: "g3",
+        container_id: CLOTHING,
+        kind: "spend_down",
+        mode: "deadline",
+        target_amount: 50000,
+        deadline: "2026-12-31",
+        created_date: "2026-01-01",
+      }),
+      is_archived: true,
+    };
+    expect(containerFillNeeded(CLOTHING, [archived], [])).toBeNull();
+
+    const completed = makeGoal({
+      id: "g4",
+      container_id: CLOTHING,
+      kind: "spend_down",
+      mode: "deadline",
+      status: "completed",
+      target_amount: 50000,
+      deadline: "2026-12-31",
+      created_date: "2026-01-01",
+    });
+    expect(containerFillNeeded(CLOTHING, [completed], [])).toBeNull();
   });
 });
