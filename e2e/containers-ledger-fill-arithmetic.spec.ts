@@ -41,7 +41,10 @@ async function createSpendDownGoal(
   deadline = "2027-12-31",
 ) {
   await openReady(page, "/goals", "Goals");
-  await page.getByRole("button", { name: "New goal" }).click();
+  await page
+    .getByRole("button", { name: /^New( goal)?$/ })
+    .first()
+    .click();
   await expect(page.getByRole("heading", { name: "New savings goal" })).toBeVisible();
   await page.getByLabel("Goal name").fill(name);
   await page.getByLabel(/^Target/).fill(target);
@@ -80,7 +83,7 @@ test.describe("Containers, ledger category filter, fill button, and arithmetic",
     // In QuickAddSheet container picker, Alpha Trip appears under "Archived goals" at the bottom.
     await openQuickAdd(page);
     await page.getByRole("combobox", { name: "Container" }).click();
-    await expect(page.getByText("Archived goals")).toBeVisible();
+    await expect(page.getByRole("listbox").getByText("Archived goals")).toBeVisible();
     const options = await page.getByRole("option").allTextContents();
     expect(options[options.length - 1]).toBe("Alpha Trip");
   });
