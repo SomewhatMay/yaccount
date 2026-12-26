@@ -231,11 +231,9 @@ function FacetChip({ facet }: { facet: Facet }) {
         )}
         {facet.pausedOptions && facet.pausedOptions.length > 0 && (
           <div className="mt-1 border-t pt-1">
-            {facet.pausedLabel && (
-              <p className="text-muted-foreground px-2 py-1 text-[11px] font-medium">
-                {facet.pausedLabel}
-              </p>
-            )}
+            <p className="text-muted-foreground px-2 py-1 text-[11px] font-medium">
+              {facet.pausedLabel ?? `None under this ${facet.label.toLowerCase()}`}
+            </p>
             {facet.pausedOptions.map((o) => (
               <FacetOptionRow
                 key={o.value}

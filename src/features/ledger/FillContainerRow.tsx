@@ -10,10 +10,10 @@ export interface FillContainerTarget {
 }
 
 /**
- * Animated "Fill $X.XX" action rendered directly underneath a transfer's `To`
- * selector when the destination container has an active non-archived goal with
- * remaining target needed. Never auto-submits or steals focus to the amount
- * input.
+ * Animated "+$X.XX (Fill Remaining)" action rendered directly underneath a
+ * transfer's `To` selector when the destination container has an active
+ * non-archived goal with remaining target needed. Never auto-submits or steals
+ * focus to the amount input.
  */
 export function FillContainerRow({
   target,
@@ -44,11 +44,12 @@ export function FillContainerRow({
               type="button"
               variant="outline"
               size="sm"
-              aria-label={`Fill ${target.containerName} with ${formatCents(target.needed)}`}
+              aria-label={`+${formatCents(target.needed)} (Fill Remaining) for ${target.containerName}`}
               onClick={() => onFill((target.needed / 100).toFixed(2))}
               className="h-8 rounded-lg px-2.5 text-xs font-medium"
             >
-              Fill <span className="tnum font-mono">{formatCents(target.needed)}</span>
+              <span className="tnum font-mono">+{formatCents(target.needed)}</span> (Fill
+              Remaining)
             </Button>
           </div>
         )}

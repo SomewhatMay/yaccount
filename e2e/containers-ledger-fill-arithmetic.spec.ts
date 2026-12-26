@@ -132,10 +132,10 @@ test.describe("Containers, ledger category filter, fill button, and arithmetic",
     await page.keyboard.press("Escape");
     await expect(page.getByText("Corner Market")).toBeVisible();
 
-    // Opening Category shows Groceries active and Salary dimmed under "Paused · other type".
+    // Opening Category shows Groceries active and Salary dimmed under "None under this category".
     await page.getByRole("button", { name: /^Category/ }).click();
     await expect(page.getByLabel("Groceries", { exact: true })).toBeVisible();
-    await expect(page.getByText("Paused · other type")).toBeVisible();
+    await expect(page.getByText("None under this category")).toBeVisible();
     await expect(page.getByLabel("Salary", { exact: true })).toBeVisible();
     await page.keyboard.press("Escape");
 
@@ -172,14 +172,15 @@ test.describe("Containers, ledger category filter, fill button, and arithmetic",
     await page.getByRole("button", { name: "Log expense" }).click();
     await expect(page.getByRole("heading", { name: "Add an entry" })).toBeHidden();
 
-    // Open QuickAddSheet → Transfer → pick Laptop Fund as To → Fill $400.00 appears.
+    // Open QuickAddSheet → Transfer → pick Laptop Fund as To → +$400.00 (Fill Remaining) appears.
     await openQuickAdd(page);
     await page.getByRole("radio", { name: "Transfer" }).click();
     await chooseOption(page, "To container", "Laptop Fund");
     const fillBtn = page.getByRole("button", {
-      name: "Fill Laptop Fund with $400.00",
+      name: "+$400.00 (Fill Remaining) for Laptop Fund",
     });
     await expect(fillBtn).toBeVisible();
+    await expect(fillBtn).toHaveText("+$400.00 (Fill Remaining)");
     await fillBtn.click();
     await expect(page.getByLabel("Amount")).toHaveValue("400.00");
     await page.getByRole("button", { name: "Move money" }).click();
@@ -200,9 +201,10 @@ test.describe("Containers, ledger category filter, fill button, and arithmetic",
     await page.getByText("Camera deposit").click();
     await expect(page.getByRole("heading", { name: "Edit transfer" })).toBeVisible();
     const editFillBtn = page.getByRole("button", {
-      name: "Fill Camera Fund with $1,000.00",
+      name: "+$1,000.00 (Fill Remaining) for Camera Fund",
     });
     await expect(editFillBtn).toBeVisible();
+    await expect(editFillBtn).toHaveText("+$1,000.00 (Fill Remaining)");
     await editFillBtn.click();
     await expect(page.getByLabel("Amount")).toHaveValue("1000.00");
   });
@@ -212,15 +214,18 @@ test.describe("Containers, ledger category filter, fill button, and arithmetic",
   }) => {
     await createCategory(page, "Dining", "Expense");
 
-    // 1. Type `100 + 13%` → live preview `= $113.00`, submit → logged as `$113.00`.
+    // 1. Type `100 + 13%` → live preview `= $113.00`; first Enter evaluates in place without submitting; second Enter logs as `$113.00`.
     await openQuickAdd(page);
+    await page.getByLabel("Vendor").fill("Taxed Dinner");
+    await chooseOption(page, "Category", "Dining");
     const amount = page.getByLabel("Amount");
     await amount.fill("100 + 13%");
     await expect(page.getByTestId("amount-preview")).toHaveText("= $113.00");
-    await page.getByLabel("Vendor").fill("Taxed Dinner");
+    await amount.press("Enter");
     await expect(amount).toHaveValue("113.00");
-    await chooseOption(page, "Category", "Dining");
-    await page.getByRole("button", { name: "Log expense" }).click();
+    await expect(amount).toBeFocused();
+    await expect(page.getByRole("heading", { name: "Add an entry" })).toBeVisible();
+    await amount.press("Enter");
     await expect(page.getByRole("heading", { name: "Add an entry" })).toBeHidden();
 
     await openReady(page, "/ledger", "Ledger");

@@ -145,6 +145,8 @@ export function AmountInput({
         if (e.key === "=") {
           e.preventDefault();
           commitExpression();
+        } else if (e.key === "Enter" && commitExpression()) {
+          e.preventDefault();
         }
         onKeyDown?.(e);
       }}

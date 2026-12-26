@@ -496,7 +496,6 @@ export function LedgerView() {
                 label: c.name,
                 dot: categoryColor(c),
               })),
-              pausedLabel: "Paused · other type",
               emptyMessage: categoryFacetState.emptyReason ?? undefined,
             },
             {
