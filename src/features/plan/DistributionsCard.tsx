@@ -11,7 +11,8 @@ import {
   recurringOverlap,
 } from "@/core/engine/distribution";
 import type { PlanAsk } from "@/core/engine/plan";
-import { formatCents, parseDollars } from "@/core/money";
+import { parseAmountExpression } from "@/core/arithmetic";
+import { formatCents } from "@/core/money";
 import {
   BPS_WHOLE,
   GENERAL_CONTAINER_ID,
@@ -39,6 +40,7 @@ import {
   type PresetDraft,
 } from "@/features/plan/distribution-draft";
 import {
+  AmountInput,
   CollapsibleSection,
   Eyebrow,
   Marginalia,
@@ -47,6 +49,7 @@ import {
   useFlashRow,
 } from "@/features/ui";
 import { InlineError } from "@/features/ui/InlineError";
+import { ContainerSelectItems } from "@/features/containers/ContainerSelectItems";
 import { activateCardOnClick } from "@/features/ui/card-interaction";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
@@ -390,7 +393,7 @@ function DistributionForm({
 
   let previewCents = 0;
   try {
-    previewCents = Math.max(0, parseDollars(previewStr));
+    previewCents = Math.max(0, parseAmountExpression(previewStr));
   } catch {
     previewCents = 0;
   }
@@ -596,11 +599,7 @@ function DistributionForm({
                 <SelectValue placeholder="Add container" />
               </SelectTrigger>
               <SelectContent>
-                {addable.map((c) => (
-                  <SelectItem key={c.id} value={c.id}>
-                    {c.name}
-                  </SelectItem>
-                ))}
+                <ContainerSelectItems containers={addable} goals={goals} />
               </SelectContent>
             </Select>
           )}
@@ -623,11 +622,7 @@ function DistributionForm({
                   <SelectValue>{nameOf(draft.restId)}</SelectValue>
                 </SelectTrigger>
                 <SelectContent>
-                  {activeContainers.map((c) => (
-                    <SelectItem key={c.id} value={c.id}>
-                      {c.name}
-                    </SelectItem>
-                  ))}
+                  <ContainerSelectItems containers={activeContainers} goals={goals} />
                 </SelectContent>
               </Select>
               {/* Lines up under the share inputs' percentages. */}
@@ -658,16 +653,18 @@ function DistributionForm({
         </div>
 
         <div className="grid gap-1.5">
-          <div className="flex items-center justify-between gap-2">
-            <Eyebrow as="h3">Preview</Eyebrow>
-            <Input
+          <div className="flex items-start justify-between gap-2">
+            <Eyebrow as="h3" className="pt-2">
+              Preview
+            </Eyebrow>
+            <AmountInput
               id="dist-preview"
+              align="right"
               aria-label="Preview on"
               value={previewStr}
-              onChange={(e) => setPreviewStr(e.target.value)}
+              onValueChange={setPreviewStr}
               placeholder="Amount"
-              inputMode="decimal"
-              className="tnum h-8 w-32 text-right font-mono"
+              className="h-8 w-32 text-right"
             />
           </div>
           {evaluation.preview ? (

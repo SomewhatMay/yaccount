@@ -9,7 +9,7 @@ import {
   splitIncome,
   usablePreset,
 } from "@/core/engine/distribution";
-import { parseDollars } from "@/core/money";
+import { parseAmountExpression } from "@/core/arithmetic";
 import { linesFromSplit } from "@/features/distribution/lines";
 import {
   sortContainersAlphabetically,
@@ -146,7 +146,7 @@ export function useComposeFields({
     if (!distributionPreset) return null;
     let cents: number;
     try {
-      cents = Math.abs(parseDollars(amountStr));
+      cents = Math.abs(parseAmountExpression(amountStr));
     } catch {
       return null;
     }

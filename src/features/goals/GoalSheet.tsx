@@ -1,7 +1,7 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { parseDollars } from "@/core/money";
+import { parseAmountExpression } from "@/core/arithmetic";
 import type { Container, Goal, GoalKind, GoalMode, Transaction } from "@/core/model";
 import { sortContainersAlphabetically } from "@/core/engine/usage-ranking";
 import { Button } from "@/components/ui/button";
@@ -16,10 +16,11 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { SheetFooter } from "@/components/ui/sheet";
-import { ResponsiveSheet } from "@/features/ui";
+import { AmountInput, ResponsiveSheet } from "@/features/ui";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { todayIso } from "@/features/clock";
 import { InlineError } from "@/features/ui/InlineError";
+import { ContainerSelectItems } from "@/features/containers/ContainerSelectItems";
 
 export interface GoalFormInput {
   name: string;
@@ -126,10 +127,11 @@ function GoalForm({
     let target: number | null = null;
     if (targetStr.trim()) {
       try {
-        target = parseDollars(targetStr);
+        target = parseAmountExpression(targetStr);
       } catch {
         return setError("Enter a valid target amount.");
       }
+      if (target < 0) return setError("Target amount can't be negative.");
     }
     if (targetRequired && (target === null || target === 0)) {
       return setError("This goal needs a target amount.");
@@ -139,10 +141,11 @@ function GoalForm({
     let monthly: number | null = null;
     if (showMonthly) {
       try {
-        monthly = parseDollars(monthlyStr);
+        monthly = parseAmountExpression(monthlyStr);
       } catch {
         return setError("Enter a valid monthly amount.");
       }
+      if (monthly < 0) return setError("Monthly contribution can't be negative.");
       if (monthly === 0) return setError("Set a monthly contribution.");
     }
 
@@ -235,13 +238,11 @@ function GoalForm({
 
         <div className="grid gap-1.5">
           <Label htmlFor="g-target">Target {targetRequired ? "" : "(optional)"}</Label>
-          <Input
+          <AmountInput
             id="g-target"
             value={targetStr}
-            onChange={(e) => setTargetStr(e.target.value)}
+            onValueChange={setTargetStr}
             placeholder="0.00"
-            inputMode="decimal"
-            className="tnum font-mono"
           />
         </div>
 
@@ -260,13 +261,11 @@ function GoalForm({
         {showMonthly && (
           <div className="grid gap-1.5">
             <Label htmlFor="g-monthly">Monthly contribution</Label>
-            <Input
+            <AmountInput
               id="g-monthly"
               value={monthlyStr}
-              onChange={(e) => setMonthlyStr(e.target.value)}
+              onValueChange={setMonthlyStr}
               placeholder="0.00"
-              inputMode="decimal"
-              className="tnum font-mono"
             />
           </div>
         )}
@@ -315,11 +314,7 @@ function GoalForm({
                       <SelectValue />
                     </SelectTrigger>
                     <SelectContent>
-                      {activeContainers.map((c) => (
-                        <SelectItem key={c.id} value={c.id}>
-                          {c.name}
-                        </SelectItem>
-                      ))}
+                      <ContainerSelectItems containers={activeContainers} />
                     </SelectContent>
                   </Select>
                 </div>

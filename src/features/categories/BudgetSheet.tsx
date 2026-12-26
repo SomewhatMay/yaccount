@@ -3,7 +3,8 @@
 import { useMemo, useState } from "react";
 import { PencilIcon, Trash2Icon } from "lucide-react";
 import { removeBudgetTarget, setBudgetTarget } from "@/core/commands";
-import { formatCents, parseDollars } from "@/core/money";
+import { parseAmountExpression } from "@/core/arithmetic";
+import { formatCents } from "@/core/money";
 import type { BudgetTarget, Category } from "@/core/model";
 import type { Op } from "@/core/oplog";
 import { cn } from "@/lib/utils";
@@ -23,7 +24,7 @@ import { DropdownMenuItem } from "@/components/ui/dropdown-menu";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { SheetFooter } from "@/components/ui/sheet";
-import { ResponsiveSheet, RowActions } from "@/features/ui";
+import { AmountInput, ResponsiveSheet, RowActions } from "@/features/ui";
 import { InlineError } from "@/features/ui/InlineError";
 import { todayIso } from "@/features/clock";
 import { Eyebrow } from "@/features/ui";
@@ -114,7 +115,7 @@ function BudgetHistory({
     setError("");
     let amount: number;
     try {
-      amount = parseDollars(amountStr);
+      amount = parseAmountExpression(amountStr);
     } catch {
       return setError("Enter a valid amount.");
     }
@@ -160,13 +161,11 @@ function BudgetHistory({
         </div>
         <div className="grid gap-1.5">
           <Label htmlFor="budget-amount">Monthly amount</Label>
-          <Input
+          <AmountInput
             id="budget-amount"
             value={amountStr}
-            onChange={(e) => setAmountStr(e.target.value)}
+            onValueChange={setAmountStr}
             placeholder="0.00"
-            inputMode="decimal"
-            className="tnum font-mono"
             aria-invalid={error ? "true" : undefined}
             aria-describedby={error ? "budget-error" : undefined}
           />

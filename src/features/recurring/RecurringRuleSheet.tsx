@@ -1,7 +1,7 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { parseDollars } from "@/core/money";
+import { hasArithmeticOperators, parseAmountExpression } from "@/core/arithmetic";
 import {
   isTransferRule,
   type Category,
@@ -44,8 +44,9 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { SheetFooter } from "@/components/ui/sheet";
-import { ResponsiveSheet } from "@/features/ui";
+import { AmountInput, ResponsiveSheet } from "@/features/ui";
 import { InlineError } from "@/features/ui/InlineError";
+import { ContainerSelectItems } from "@/features/containers/ContainerSelectItems";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { todayIso } from "@/features/clock";
 
@@ -226,8 +227,16 @@ function RuleForm({
     if (!vendor.trim()) return setError("Add a name — what is this transaction?");
 
     let magnitude: number;
+    let effectiveSign: Sign = sign;
     try {
-      magnitude = Math.abs(parseDollars(amountStr));
+      const parsed = parseAmountExpression(amountStr);
+      if (mode === "transfer" && parsed < 0) {
+        return setError("Amount can't be negative.");
+      }
+      if (mode === "entry" && hasArithmeticOperators(amountStr) && parsed < 0) {
+        effectiveSign = sign === "-" ? "+" : "-";
+      }
+      magnitude = Math.abs(parsed);
     } catch {
       return setError("Enter a valid amount.");
     }
@@ -256,7 +265,7 @@ function RuleForm({
       start_date: startDate,
       end_date: endDate || null,
       template_amount:
-        mode === "transfer" ? magnitude : sign === "-" ? -magnitude : magnitude,
+        mode === "transfer" ? magnitude : effectiveSign === "-" ? -magnitude : magnitude,
       template_category_id: mode === "transfer" ? null : categoryId,
       template_to_container_id: mode === "transfer" ? toId : null,
     };
@@ -431,23 +440,25 @@ function RuleForm({
 
         <div className="grid gap-1.5">
           <Label htmlFor="rr-amount">Amount</Label>
-          <div className="flex items-center gap-1.5">
-            {mode === "entry" && (
-              <SignToggle
-                sign={sign}
-                onChange={setPickedSign}
-                className="border-input size-9 shrink-0 rounded-lg border"
-              />
-            )}
-            <Input
-              id="rr-amount"
-              value={amountStr}
-              onChange={(e) => setAmountStr(e.target.value)}
-              placeholder="0.00"
-              inputMode="decimal"
-              className="tnum font-mono"
-            />
-          </div>
+          <AmountInput
+            id="rr-amount"
+            value={amountStr}
+            onValueChange={setAmountStr}
+            onNegativeResult={
+              mode === "entry" ? () => setPickedSign(sign === "-" ? "+" : "-") : undefined
+            }
+            placeholder="0.00"
+            inputRowClassName="gap-1.5"
+            prefix={
+              mode === "entry" ? (
+                <SignToggle
+                  sign={sign}
+                  onChange={setPickedSign}
+                  className="border-input size-9 shrink-0 rounded-lg border"
+                />
+              ) : undefined
+            }
+          />
         </div>
 
         <div className="grid gap-1.5">
@@ -517,11 +528,7 @@ function ContainerSelect({
         <SelectValue placeholder={placeholder} />
       </SelectTrigger>
       <SelectContent>
-        {containers.map((c) => (
-          <SelectItem key={c.id} value={c.id}>
-            {c.name}
-          </SelectItem>
-        ))}
+        <ContainerSelectItems containers={containers} />
       </SelectContent>
     </Select>
   );

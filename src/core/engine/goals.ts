@@ -1,5 +1,5 @@
 import { addMonths, format } from "date-fns";
-import type { Goal, Transaction } from "../model";
+import type { Cents, Goal, Transaction } from "../model";
 import { containerBalance, isLiveLedgerRow, isTransfer } from "./balances";
 
 /**
@@ -153,4 +153,31 @@ export function projectedCompletion(
   const remaining = Math.max(0, goal.target_amount - goalBasis(goal, txns));
   const months = Math.ceil(remaining / M);
   return format(addMonths(new Date(`${today}T00:00:00`), months), "yyyy-MM-dd");
+}
+
+/**
+ * Amount needed to fill a container's active, non-archived goal to its target
+ * (`max(0, target_amount - goalBasis)`). Optionally excludes a transaction id
+ * (e.g. the transfer currently being edited) so it does not under-fill.
+ */
+export function containerFillNeeded(
+  containerId: string,
+  goals: readonly Goal[],
+  txns: readonly Transaction[],
+  excludeTxnId?: string,
+): { goal: Goal; needed: Cents } | null {
+  const goal = goals.find(
+    (g) =>
+      g.container_id === containerId &&
+      g.status === "active" &&
+      !g.is_archived &&
+      g.target_amount !== null,
+  );
+  if (!goal || goal.target_amount === null) return null;
+  const effectiveTxns = excludeTxnId
+    ? txns.filter((t) => t.id !== excludeTxnId)
+    : (txns as Transaction[]);
+  const needed = Math.max(0, goal.target_amount - goalBasis(goal, effectiveTxns));
+  if (needed <= 0) return null;
+  return { goal, needed };
 }

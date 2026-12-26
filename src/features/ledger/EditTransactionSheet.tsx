@@ -1,10 +1,12 @@
 "use client";
 
 import { useMemo, useState } from "react";
+import { useAtomValue } from "jotai";
 import { RefreshCwIcon, Trash2Icon, Undo2Icon } from "lucide-react";
 import { updateTransaction } from "@/core/commands";
 import { editOps, isSplitOutdated, splitMode } from "@/features/ledger/edit-distribution";
 import { isTransfer } from "@/core/engine/balances";
+import { containerFillNeeded } from "@/core/engine/goals";
 import { activeRows } from "@/core/engine/ledger";
 import {
   distributionPieces,
@@ -17,7 +19,8 @@ import {
   sortContainersAlphabetically,
   sortCategoriesAlphabetically,
 } from "@/core/engine/usage-ranking";
-import { formatCents, parseDollars } from "@/core/money";
+import { hasArithmeticOperators, parseAmountExpression } from "@/core/arithmetic";
+import { formatCents } from "@/core/money";
 import {
   transferLabel,
   type Category,
@@ -41,6 +44,9 @@ import {
 } from "@/features/ledger/amount";
 import { SignToggle } from "@/features/ledger/SignToggle";
 import { InlineError } from "@/features/ui/InlineError";
+import { ContainerSelectItems } from "@/features/containers/ContainerSelectItems";
+import { FillContainerRow } from "@/features/ledger/FillContainerRow";
+import { goalsAtom } from "@/features/store";
 import { categoryColor } from "@/features/category-color";
 import { CategoryGlyph } from "@/features/category-icons";
 import { instantFrom, timeInputValue } from "@/features/clock";
@@ -55,7 +61,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { SheetFooter } from "@/components/ui/sheet";
-import { ResponsiveSheet } from "@/features/ui";
+import { AmountInput, ResponsiveSheet } from "@/features/ui";
 import { Textarea } from "@/components/ui/textarea";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 
@@ -267,7 +273,7 @@ function EditForm({
 
   let typedCents: number | null = null;
   try {
-    typedCents = Math.abs(parseDollars(amountStr));
+    typedCents = Math.abs(parseAmountExpression(amountStr));
   } catch {
     typedCents = null;
   }
@@ -439,28 +445,31 @@ function EditForm({
         </div>
         <div className="grid gap-1.5">
           <Label htmlFor="edit-amount">Amount</Label>
-          <div className="flex items-center gap-1.5">
-            <SignToggle
-              sign={sign}
-              onChange={(next) => {
-                setPickedSign(next);
-                setWarn(null);
-              }}
-              className="border-input size-9 shrink-0 rounded-lg border"
-            />
-            <Input
-              id="edit-amount"
-              value={amountStr}
-              onChange={(e) => {
-                const { sign: typed, rest } = splitSign(e.target.value);
-                if (typed) setPickedSign(typed);
-                setAmountStr(rest);
-                setWarn(null);
-              }}
-              inputMode="decimal"
-              className="tnum font-mono"
-            />
-          </div>
+          <AmountInput
+            id="edit-amount"
+            value={amountStr}
+            onValueChange={(raw) => {
+              const { sign: typed, rest } = splitSign(raw);
+              if (typed) setPickedSign(typed);
+              setAmountStr(rest);
+              setWarn(null);
+            }}
+            onNegativeResult={() => {
+              setPickedSign(sign === "-" ? "+" : "-");
+              setWarn(null);
+            }}
+            inputRowClassName="gap-1.5"
+            prefix={
+              <SignToggle
+                sign={sign}
+                onChange={(next) => {
+                  setPickedSign(next);
+                  setWarn(null);
+                }}
+                className="border-input size-9 shrink-0 rounded-lg border"
+              />
+            }
+          />
           {warn && <p className="text-xs text-amber-600 dark:text-amber-500">{warn}</p>}
         </div>
         {showDistribute && (
@@ -566,11 +575,7 @@ function EditForm({
                 <SelectValue placeholder="Container">{container?.name}</SelectValue>
               </SelectTrigger>
               <SelectContent>
-                {wallets.map((c) => (
-                  <SelectItem key={c.id} value={c.id}>
-                    {c.name}
-                  </SelectItem>
-                ))}
+                <ContainerSelectItems containers={wallets} />
               </SelectContent>
             </Select>
           </div>
@@ -613,6 +618,7 @@ function TransferForm({
   onSave: (ops: Op[]) => Promise<void>;
   onDelete: (t: Transaction) => Promise<void>;
 }) {
+  const goals = useAtomValue(goalsAtom);
   const wallets = useMemo(
     () => sortContainersAlphabetically(activeContainers(containers)),
     [containers, tx.container_id],
@@ -629,6 +635,12 @@ function TransferForm({
 
   const from = containers.find((c) => c.id === fromId);
   const to = containers.find((c) => c.id === toId);
+  const fillTarget = useMemo(() => {
+    if (!to) return null;
+    const needed = containerFillNeeded(to.id, goals, transactions, tx.id);
+    if (!needed) return null;
+    return { containerName: to.name, needed: needed.needed };
+  }, [to, goals, transactions, tx.id]);
   const synthesized =
     from && to && tx.vendor_source === transferLabel(from.name, to.name);
 
@@ -639,7 +651,11 @@ function TransferForm({
     if (from.id === to.id) return setError("Pick two different containers.");
     let magnitude: number;
     try {
-      magnitude = Math.abs(parseDollars(amountStr));
+      const parsed = parseAmountExpression(amountStr);
+      if (hasArithmeticOperators(amountStr) && parsed < 0) {
+        return setError("Amount can't be negative.");
+      }
+      magnitude = Math.abs(parsed);
     } catch {
       return setError("Enter a valid amount.");
     }
@@ -682,11 +698,7 @@ function TransferForm({
               <SelectValue placeholder="From">{from?.name}</SelectValue>
             </SelectTrigger>
             <SelectContent>
-              {wallets.map((c) => (
-                <SelectItem key={c.id} value={c.id}>
-                  {c.name}
-                </SelectItem>
-              ))}
+              <ContainerSelectItems containers={wallets} goals={goals} />
             </SelectContent>
           </Select>
         </div>
@@ -697,15 +709,10 @@ function TransferForm({
               <SelectValue placeholder="To">{to?.name}</SelectValue>
             </SelectTrigger>
             <SelectContent>
-              {wallets
-                .filter((c) => c.id !== fromId)
-                .map((c) => (
-                  <SelectItem key={c.id} value={c.id}>
-                    {c.name}
-                  </SelectItem>
-                ))}
+              <ContainerSelectItems containers={wallets.filter((c) => c.id !== fromId)} />
             </SelectContent>
           </Select>
+          <FillContainerRow target={fillTarget} onFill={setAmountStr} />
         </div>
         <div className="grid gap-1.5">
           <Label htmlFor="transfer-label">Label</Label>
@@ -717,12 +724,10 @@ function TransferForm({
         </div>
         <div className="grid gap-1.5">
           <Label htmlFor="transfer-amount">Amount</Label>
-          <Input
+          <AmountInput
             id="transfer-amount"
             value={amountStr}
-            onChange={(e) => setAmountStr(e.target.value)}
-            inputMode="decimal"
-            className="tnum font-mono"
+            onValueChange={setAmountStr}
           />
         </div>
         <div className="grid gap-1.5">

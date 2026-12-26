@@ -6,7 +6,9 @@ import { useAtomValue, useSetAtom } from "jotai";
 import { toast } from "sonner";
 import { TargetIcon } from "lucide-react";
 import { activeRows, isTransfer } from "@/core/engine";
-import { formatCents, parseDollars } from "@/core/money";
+import { sortContainersAlphabetically } from "@/core/engine/usage-ranking";
+import { parseAmountExpression } from "@/core/arithmetic";
+import { formatCents } from "@/core/money";
 import type { Category, Container, CravingWin, Goal, Transaction } from "@/core/model";
 import {
   dateTimeInputValue,
@@ -31,8 +33,9 @@ import {
   runGoalMaintenanceAtom,
   transactionsAtom,
 } from "@/features/store";
-import { ResponsiveSheet } from "@/features/ui";
+import { AmountInput, ResponsiveSheet } from "@/features/ui";
 import { InlineError } from "@/features/ui/InlineError";
+import { ContainerSelectItems } from "@/features/containers/ContainerSelectItems";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
@@ -188,9 +191,11 @@ function CravingWinForm({
   );
   const selectableContainers = useMemo(
     () =>
-      containers.filter(
-        (container) =>
-          !container.is_archived || container.id === liveTransfer?.container_id,
+      sortContainersAlphabetically(
+        containers.filter(
+          (container) =>
+            !container.is_archived || container.id === liveTransfer?.container_id,
+        ),
       ),
     [containers, liveTransfer?.container_id],
   );
@@ -282,7 +287,7 @@ function CravingWinForm({
   let submitLabel = existing ? "Save changes" : "Log win";
   if (!existing && setAside) {
     try {
-      const amount = parseDollars(amountStr);
+      const amount = parseAmountExpression(amountStr);
       if (amount > 0) submitLabel = `Log win and move ${formatCents(amount)}`;
     } catch {
       // Keep the stable fallback while the amount is half-typed.
@@ -295,19 +300,20 @@ function CravingWinForm({
         <div className="grid gap-4 px-4">
           {error && <InlineError id="craving-win-error">{error}</InlineError>}
 
-          <div className="flex items-center justify-center gap-1 py-1">
-            <span className="text-muted-foreground tnum font-mono text-3xl" aria-hidden>
-              $
-            </span>
-            <Input
-              value={amountStr}
-              onChange={(event) => setAmountStr(event.target.value)}
-              placeholder="0.00"
-              inputMode="decimal"
-              aria-label="Amount kept"
-              className="tnum h-14 w-44 border-0 bg-transparent p-0 font-mono text-4xl shadow-none focus-visible:ring-0 md:text-4xl"
-            />
-          </div>
+          <AmountInput
+            value={amountStr}
+            onValueChange={setAmountStr}
+            align="center"
+            placeholder="0.00"
+            aria-label="Amount kept"
+            inputRowClassName="justify-center gap-1 py-1"
+            prefix={
+              <span className="text-muted-foreground tnum font-mono text-3xl" aria-hidden>
+                $
+              </span>
+            }
+            className="h-14 w-44 border-0 bg-transparent p-0 text-4xl shadow-none focus-visible:ring-0 md:text-4xl"
+          />
 
           <div className="grid gap-1.5">
             <Label htmlFor="craving-description">What did you pass up?</Label>
@@ -432,11 +438,7 @@ function CravingWinForm({
                     <SelectValue placeholder="Container" />
                   </SelectTrigger>
                   <SelectContent>
-                    {fundingOptions.map((container) => (
-                      <SelectItem key={container.id} value={container.id}>
-                        {container.name}
-                      </SelectItem>
-                    ))}
+                    <ContainerSelectItems containers={fundingOptions} goals={goals} />
                   </SelectContent>
                 </Select>
               </div>

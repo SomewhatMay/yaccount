@@ -1,0 +1,254 @@
+import { expect, test, type Page } from "@playwright/test";
+
+async function openReady(page: Page, path: string, marker: string | RegExp) {
+  await page.goto(path);
+  await expect(
+    page.getByText(marker, { exact: true }).filter({ visible: true }).first(),
+  ).toBeVisible();
+}
+
+async function createCategory(
+  page: Page,
+  name: string,
+  direction: "Expense" | "Income" = "Expense",
+) {
+  await openReady(page, "/categories", "Categories");
+  await page.getByRole("button", { name: "New", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "New category" })).toBeVisible();
+  await page.getByLabel("Name").fill(name);
+  await page.getByRole("radio", { name: direction }).click();
+  await page.getByRole("button", { name: "Create category" }).click();
+  await expect(page.getByText(name, { exact: true })).toBeVisible();
+}
+
+async function openQuickAdd(page: Page) {
+  const fab = page.getByRole("button", { name: "Log a transaction" });
+  await fab.focus();
+  await fab.press("Enter");
+  await expect(page.getByRole("heading", { name: "Add an entry" })).toBeVisible();
+}
+
+async function chooseOption(page: Page, label: string, option: string) {
+  const combobox = page.getByRole("combobox", { name: label });
+  await combobox.click();
+  await page.getByRole("option", { name: option, exact: true }).click();
+}
+
+async function createSpendDownGoal(
+  page: Page,
+  name: string,
+  target: string,
+  deadline = "2027-12-31",
+) {
+  await openReady(page, "/goals", "Goals");
+  await page
+    .getByRole("button", { name: /^New( goal)?$/ })
+    .first()
+    .click();
+  await expect(page.getByRole("heading", { name: "New savings goal" })).toBeVisible();
+  await page.getByLabel("Goal name").fill(name);
+  await page.getByLabel(/^Target/).fill(target);
+  await page.getByLabel("Deadline").fill(deadline);
+  await page.getByRole("button", { name: "Create goal" }).click();
+  await expect(page.getByText(name, { exact: true }).first()).toBeVisible();
+}
+
+test.describe("Containers, ledger category filter, fill button, and arithmetic", () => {
+  test("E2E-1: archived-goal containers sink to Archived goals in ContainersView and QuickAddSheet", async ({
+    page,
+  }) => {
+    await createSpendDownGoal(page, "Alpha Trip", "100");
+
+    // Fund the goal to completion via QuickAdd transfer.
+    await openQuickAdd(page);
+    await page.getByRole("radio", { name: "Transfer" }).click();
+    await chooseOption(page, "To container", "Alpha Trip");
+    await page.getByLabel("Amount").fill("100");
+    await page.getByRole("button", { name: "Move money" }).click();
+    await expect(page.getByRole("heading", { name: "Add an entry" })).toBeHidden();
+
+    // Archive the completed goal on /goals.
+    await openReady(page, "/goals", "Goals");
+    await page.getByRole("button", { name: /Actions for Alpha Trip/i }).click();
+    await page.getByRole("menuitem", { name: "Archive" }).click();
+    await expect(page.getByText("Goal archived")).toBeVisible();
+
+    // On /containers, Alpha Trip is in the visible "Archived goals" section at the bottom of active containers.
+    await openReady(page, "/containers", "Containers");
+    const archivedGoalsSection = page.getByTestId("archived-goals-section");
+    await expect(archivedGoalsSection).toBeVisible();
+    await expect(archivedGoalsSection.getByText("Archived goals")).toBeVisible();
+    await expect(archivedGoalsSection.getByText("Alpha Trip")).toBeVisible();
+
+    // In QuickAddSheet container picker, Alpha Trip appears under "Archived goals" at the bottom.
+    await openQuickAdd(page);
+    await page.getByRole("combobox", { name: "Container" }).click();
+    await expect(page.getByRole("listbox").getByText("Archived goals")).toBeVisible();
+    const options = await page.getByRole("option").allTextContents();
+    expect(options[options.length - 1]).toBe("Alpha Trip");
+  });
+
+  test("E2E-2: type-filtered ledger categories pause out-of-type selections and show transfer empty state", async ({
+    page,
+  }) => {
+    await createCategory(page, "Groceries", "Expense");
+    await createCategory(page, "Salary", "Income");
+
+    // Log one expense and one income.
+    await openQuickAdd(page);
+    await page.getByLabel("Amount").fill("42");
+    await page.getByLabel("Vendor").fill("Corner Market");
+    await chooseOption(page, "Category", "Groceries");
+    await page.getByRole("button", { name: "Log expense" }).click();
+    await expect(page.getByRole("heading", { name: "Add an entry" })).toBeHidden();
+
+    await openQuickAdd(page);
+    await page.getByRole("radio", { name: "Income" }).click();
+    await page.getByLabel("Amount").fill("2500");
+    await page.getByLabel("Source").fill("Acme Corp");
+    await chooseOption(page, "Category", "Salary");
+    await page.getByRole("button", { name: "Log income" }).click();
+    await expect(page.getByRole("heading", { name: "Add an entry" })).toBeHidden();
+
+    await openReady(page, "/ledger", "Ledger");
+
+    // Select Type = Income → only income categories appear.
+    await page.getByRole("button", { name: /^Type/ }).click();
+    await page.getByLabel("Income", { exact: true }).click();
+    await page.keyboard.press("Escape");
+
+    await page.getByRole("button", { name: /^Category/ }).click();
+    await expect(page.getByLabel("Salary", { exact: true })).toBeVisible();
+    await expect(page.getByLabel("Groceries", { exact: true })).toHaveCount(0);
+    // Select Salary.
+    await page.getByLabel("Salary", { exact: true }).click();
+    await page.keyboard.press("Escape");
+    await expect(page.getByText("Acme Corp")).toBeVisible();
+
+    // Switch Type from Income → Expense: expense rows appear immediately (paused Salary doesn't zero out the list).
+    await page.getByRole("button", { name: /^Type/ }).click();
+    await page.getByLabel("Income", { exact: true }).click();
+    await page.getByLabel("Expense", { exact: true }).click();
+    await page.keyboard.press("Escape");
+    await expect(page.getByText("Corner Market")).toBeVisible();
+
+    // Opening Category shows Groceries active and Salary dimmed under "None under this category".
+    await page.getByRole("button", { name: /^Category/ }).click();
+    await expect(page.getByLabel("Groceries", { exact: true })).toBeVisible();
+    await expect(page.getByText("None under this category")).toBeVisible();
+    await expect(page.getByLabel("Salary", { exact: true })).toBeVisible();
+    await page.keyboard.press("Escape");
+
+    // Switch Type to Transfer only → "Transfers have no categories".
+    await page.getByRole("button", { name: /^Type/ }).click();
+    await page.getByLabel("Expense", { exact: true }).click();
+    await page.getByLabel("Transfer", { exact: true }).click();
+    await page.keyboard.press("Escape");
+
+    await page.getByRole("button", { name: /^Category/ }).click();
+    await expect(page.getByText("Transfers have no categories")).toBeVisible();
+  });
+
+  test("E2E-3: Fill container button in QuickAddSheet and EditTransactionSheet", async ({
+    page,
+  }) => {
+    await createCategory(page, "Gear", "Expense");
+    await createSpendDownGoal(page, "Laptop Fund", "1000");
+
+    // Contribute $600 to Laptop Fund.
+    await openQuickAdd(page);
+    await page.getByRole("radio", { name: "Transfer" }).click();
+    await chooseOption(page, "To container", "Laptop Fund");
+    await page.getByLabel("Amount").fill("600");
+    await page.getByRole("button", { name: "Move money" }).click();
+    await expect(page.getByRole("heading", { name: "Add an entry" })).toBeHidden();
+
+    // Spend $200 out of Laptop Fund (balance = $400, goalBasis = $600 → $400 needed).
+    await openQuickAdd(page);
+    await page.getByLabel("Amount").fill("200");
+    await page.getByLabel("Vendor").fill("Accessory Shop");
+    await chooseOption(page, "Category", "Gear");
+    await chooseOption(page, "Container", "Laptop Fund");
+    await page.getByRole("button", { name: "Log expense" }).click();
+    await expect(page.getByRole("heading", { name: "Add an entry" })).toBeHidden();
+
+    // Open QuickAddSheet → Transfer → pick Laptop Fund as To → +$400.00 (Fill Remaining) appears.
+    await openQuickAdd(page);
+    await page.getByRole("radio", { name: "Transfer" }).click();
+    await chooseOption(page, "To container", "Laptop Fund");
+    const fillBtn = page.getByRole("button", {
+      name: "+$400.00 (Fill Remaining) for Laptop Fund",
+    });
+    await expect(fillBtn).toBeVisible();
+    await expect(fillBtn).toHaveText("+$400.00 (Fill Remaining)");
+    await fillBtn.click();
+    await expect(page.getByLabel("Amount")).toHaveValue("400.00");
+    await page.getByRole("button", { name: "Move money" }).click();
+    await expect(page.getByRole("heading", { name: "Add an entry" })).toBeHidden();
+
+    // Create a second partially-filled goal and edit its $250 transfer:
+    // excluding the edited transfer leaves $1,000 needed (not $750).
+    await createSpendDownGoal(page, "Camera Fund", "1000");
+    await openQuickAdd(page);
+    await page.getByRole("radio", { name: "Transfer" }).click();
+    await chooseOption(page, "To container", "Camera Fund");
+    await page.getByLabel("Amount").fill("250");
+    await page.getByLabel("Transfer label").fill("Camera deposit");
+    await page.getByRole("button", { name: "Move money" }).click();
+    await expect(page.getByRole("heading", { name: "Add an entry" })).toBeHidden();
+
+    await openReady(page, "/ledger", "Ledger");
+    await page.getByText("Camera deposit").click();
+    await expect(page.getByRole("heading", { name: "Edit transfer" })).toBeVisible();
+    const editFillBtn = page.getByRole("button", {
+      name: "+$1,000.00 (Fill Remaining) for Camera Fund",
+    });
+    await expect(editFillBtn).toBeVisible();
+    await expect(editFillBtn).toHaveText("+$1,000.00 (Fill Remaining)");
+    await editFillBtn.click();
+    await expect(page.getByLabel("Amount")).toHaveValue("1000.00");
+  });
+
+  test("E2E-4: arithmetic expressions, percentages, operator strip, and SignToggle flip", async ({
+    page,
+  }) => {
+    await createCategory(page, "Dining", "Expense");
+
+    // 1. Type `100 + 13%` → live preview `= $113.00`; first Enter evaluates in place without submitting; second Enter logs as `$113.00`.
+    await openQuickAdd(page);
+    await page.getByLabel("Vendor").fill("Taxed Dinner");
+    await chooseOption(page, "Category", "Dining");
+    const amount = page.getByLabel("Amount");
+    await amount.fill("100 + 13%");
+    await expect(page.getByTestId("amount-preview")).toHaveText("= $113.00");
+    await amount.press("Enter");
+    await expect(amount).toHaveValue("113.00");
+    await expect(amount).toBeFocused();
+    await expect(page.getByRole("heading", { name: "Add an entry" })).toBeVisible();
+    await amount.press("Enter");
+    await expect(page.getByRole("heading", { name: "Add an entry" })).toBeHidden();
+
+    await openReady(page, "/ledger", "Ledger");
+    await expect(page.getByText("Taxed Dinner")).toBeVisible();
+    await expect(page.getByText("-$113.00").first()).toBeVisible();
+
+    // 2. Tap operator strip buttons (`25` `×` `2` `=`) → commits `50.00`.
+    await openQuickAdd(page);
+    await amount.click();
+    await amount.fill("25");
+    await page.getByRole("button", { name: "Multiply" }).click();
+    await amount.type("2");
+    await expect(page.getByTestId("amount-preview")).toHaveText("= $50.00");
+    await page.getByRole("button", { name: "Evaluate expression" }).click();
+    await expect(amount).toHaveValue("50.00");
+
+    // 3. `10 - 25` on Expense flips SignToggle from money out (−) to money in (+) with `15.00`.
+    await amount.fill("10 - 25");
+    await expect(page.getByTestId("amount-preview")).toHaveText("= -$15.00");
+    await page.getByRole("button", { name: "Evaluate expression" }).click();
+    await expect(amount).toHaveValue("15.00");
+    await expect(
+      page.getByRole("button", { name: "Money in — switch to money out" }),
+    ).toBeVisible();
+  });
+});
