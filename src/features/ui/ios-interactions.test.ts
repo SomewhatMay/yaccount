@@ -13,11 +13,23 @@ describe("iPhone PWA interaction layout", () => {
       'paddingBottom: "env(safe-area-inset-bottom, 0px)"',
     );
     expect(read("../AppShell.tsx")).toContain(
-      "calc(7rem + env(safe-area-inset-bottom, 0px))",
+      "calc(var(--mobile-tab-bar-height) + 5.5rem + env(safe-area-inset-bottom, 0px))",
     );
 
     const fab = read("../shell/QuickAddFab.tsx");
     expect(fab.match(/env\(safe-area-inset-bottom,\s*0px\)/g)).toHaveLength(2);
+  });
+
+  it("reserves enough mobile bottom scroll padding to clear the tab bar and floating FAB", () => {
+    const shell = read("../AppShell.tsx");
+    const fab = read("../shell/QuickAddFab.tsx");
+
+    // FAB is size-14 (3.5rem) sitting 0.5rem above --mobile-tab-bar-height (4rem total above tab bar).
+    // Main content reserves --mobile-tab-bar-height + 5.5rem so bottom cards scroll cleanly above the FAB.
+    expect(fab).toContain("size-14");
+    expect(shell).toContain(
+      "calc(var(--mobile-tab-bar-height) + 5.5rem + env(safe-area-inset-bottom, 0px))",
+    );
   });
 
   it("prevents selection and native touch gestures only on the FAB interaction", () => {
