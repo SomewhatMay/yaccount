@@ -1,4 +1,27 @@
+import { resolve } from "node:path";
 import { expect, test, type Page } from "@playwright/test";
+
+const DEMO_SAVE = resolve(
+  process.cwd(),
+  "public/demo-save/yaccount-demo-save.json",
+);
+
+async function importDemoSave(page: Page) {
+  await page.goto("/settings");
+  await page.locator('input[type="file"]').setInputFiles(DEMO_SAVE);
+
+  const confirmation = page.getByRole("alertdialog");
+  await expect(
+    confirmation.getByRole("heading", {
+      name: "Replace everything with this file?",
+    }),
+  ).toBeVisible();
+  await confirmation.getByLabel("Type replace to continue").fill("replace");
+  await confirmation
+    .getByRole("button", { name: "Replace everything" })
+    .click();
+  await expect(page.getByText("Import complete")).toBeVisible();
+}
 
 async function openQuickAdd(page: Page) {
   const fab = page.getByRole("button", { name: "Log a transaction" });
@@ -61,16 +84,23 @@ test.describe("Mobile UX polish — sheet focus & FAB clearance", () => {
   }, testInfo) => {
     test.skip(testInfo.project.name !== "mobile", "Mobile scroll clearance check");
 
+    await importDemoSave(page);
+
     await page.goto("/categories");
     await expect(
       page.getByRole("heading", { name: "Categories" }).first(),
     ).toBeVisible();
+    // Wait for demo categories to render so the page genuinely overflows vertically.
+    await expect(page.locator("main").getByText("Groceries").first()).toBeVisible();
 
     const fab = page.getByRole("button", { name: "Log a transaction" });
     await expect(fab).toBeVisible();
 
     const metrics = await page.evaluate(() => {
+      const maxScroll =
+        document.documentElement.scrollHeight - window.innerHeight;
       window.scrollTo(0, document.documentElement.scrollHeight);
+      const scrollY = window.scrollY;
       const main = document.querySelector("main");
       const fabEl = document.querySelector('button[aria-label="Log a transaction"]');
       if (!main || !fabEl) return null;
@@ -87,6 +117,8 @@ test.describe("Mobile UX polish — sheet focus & FAB clearance", () => {
         : main.getBoundingClientRect().bottom - mainPaddingBottom;
 
       return {
+        maxScroll,
+        scrollY,
         mainPaddingBottom,
         fabOccupiedFromBottom,
         fabTop: fabRect.top,
@@ -95,6 +127,9 @@ test.describe("Mobile UX polish — sheet focus & FAB clearance", () => {
     });
 
     expect(metrics).not.toBeNull();
+    // Page must genuinely overflow vertically and scroll to the bottom.
+    expect(metrics!.maxScroll).toBeGreaterThan(0);
+    expect(metrics!.scrollY).toBeGreaterThan(0);
     // Main bottom padding must exceed the vertical space occupied by the FAB + tab bar.
     expect(metrics!.mainPaddingBottom).toBeGreaterThan(metrics!.fabOccupiedFromBottom);
     // At maximum scroll, the last content element sits cleanly above the FAB.
