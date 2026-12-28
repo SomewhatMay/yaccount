@@ -64,7 +64,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       <main
         className={cn("mx-auto px-5 pt-3 sm:pt-5", maxWidth)}
         style={{
-          paddingBottom: "calc(7rem + env(safe-area-inset-bottom, 0px))",
+          paddingBottom:
+            "calc(var(--mobile-tab-bar-height) + 5.5rem + env(safe-area-inset-bottom, 0px))",
         }}
       >
         {bootError ? (

@@ -29,3 +29,6 @@ export function useMediaQuery(query: string, fallback = false): boolean {
 
 /** The `sm` breakpoint — where a bottom sheet becomes a side sheet. */
 export const SM_UP = "(min-width: 40rem)";
+
+/** Fine pointer with hover — desktop mouse/trackpad, not touch-first phones or tablets. */
+export const FINE_POINTER = "(hover: hover) and (pointer: fine)";

@@ -13,11 +13,39 @@ describe("iPhone PWA interaction layout", () => {
       'paddingBottom: "env(safe-area-inset-bottom, 0px)"',
     );
     expect(read("../AppShell.tsx")).toContain(
-      "calc(7rem + env(safe-area-inset-bottom, 0px))",
+      "calc(var(--mobile-tab-bar-height) + 5.5rem + env(safe-area-inset-bottom, 0px))",
     );
 
     const fab = read("../shell/QuickAddFab.tsx");
     expect(fab.match(/env\(safe-area-inset-bottom,\s*0px\)/g)).toHaveLength(2);
+  });
+
+  it("reserves enough mobile bottom scroll padding to clear the tab bar and floating FAB", () => {
+    const shell = read("../AppShell.tsx");
+    const fab = read("../shell/QuickAddFab.tsx");
+
+    const fabSizeMatch = fab.match(/\bsize-(\d+(?:\.\d+)?)\b/);
+    const fabBottomMatch = fab.match(
+      /bottom-\[calc\(var\(--mobile-tab-bar-height\)_\+_(\d+(?:\.\d+)?)rem_\+_env\(safe-area-inset-bottom,0px\)\)\]/,
+    );
+    const mainPaddingMatch = shell.match(
+      /calc\(var\(--mobile-tab-bar-height\)\s*\+\s*(\d+(?:\.\d+)?)rem\s*\+\s*env\(safe-area-inset-bottom,\s*0px\)\)/,
+    );
+
+    expect(fabSizeMatch).not.toBeNull();
+    expect(fabBottomMatch).not.toBeNull();
+    expect(mainPaddingMatch).not.toBeNull();
+
+    // Tailwind spacing scale: 1 unit = 0.25rem.
+    const fabHeightRem = Number(fabSizeMatch![1]) * 0.25;
+    const fabBottomOffsetRem = Number(fabBottomMatch![1]);
+    const mainBottomExtraRem = Number(mainPaddingMatch![1]);
+
+    // Main content bottom padding (above --mobile-tab-bar-height + safe-area) must
+    // exceed the FAB's bottom offset + height with at least 1rem breathing room.
+    expect(mainBottomExtraRem).toBeGreaterThanOrEqual(
+      fabBottomOffsetRem + fabHeightRem + 1,
+    );
   });
 
   it("prevents selection and native touch gestures only on the FAB interaction", () => {
@@ -96,7 +124,7 @@ describe("iPhone PWA interaction layout", () => {
       .filter(
         (path) =>
           /\.tsx?$/.test(path) &&
-          path !== "ui/RowActions.tsx" &&
+          path.replace(/\\/g, "/") !== "ui/RowActions.tsx" &&
           !path.endsWith(".test.ts"),
       )
       .filter((path) =>

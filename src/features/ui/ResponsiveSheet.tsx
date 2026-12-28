@@ -115,7 +115,11 @@ export function ResponsiveSheet({
   }, [inset, lift, open, sideways]);
   const header = (
     <SheetHeader>
-      <SheetTitle ref={titleRef} tabIndex={-1} className="font-display text-xl">
+      <SheetTitle
+        ref={titleRef}
+        tabIndex={-1}
+        className="font-display text-xl focus:outline-none"
+      >
         {title}
       </SheetTitle>
       {description ? (

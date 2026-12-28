@@ -28,6 +28,7 @@ import {
 import { categoryColor } from "@/features/category-color";
 import { CategoryGlyph } from "@/features/category-icons";
 import { AmountInput, Eyebrow, Money, ResponsiveSheet } from "@/features/ui";
+import { FINE_POINTER, SM_UP, useMediaQuery } from "@/features/ui/useMediaQuery";
 import { ContainerSelectItems } from "@/features/containers/ContainerSelectItems";
 import { FillContainerRow } from "@/features/ledger/FillContainerRow";
 import { SignToggle } from "@/features/ledger/SignToggle";
@@ -69,6 +70,8 @@ const KINDS: { value: ComposeKind; label: string }[] = [
  */
 export function QuickAddSheet() {
   const [openKind, setOpenKind] = useAtom(quickAddAtom);
+  const sideways = useMediaQuery(SM_UP, true);
+  const finePointer = useMediaQuery(FINE_POINTER, false);
 
   return (
     <ResponsiveSheet
@@ -79,7 +82,11 @@ export function QuickAddSheet() {
       scrollHeader
     >
       {openKind !== null && (
-        <QuickAddForm initialKind={openKind} onDone={() => setOpenKind(null)} />
+        <QuickAddForm
+          initialKind={openKind}
+          autoFocusAmount={sideways && finePointer}
+          onDone={() => setOpenKind(null)}
+        />
       )}
     </ResponsiveSheet>
   );
@@ -87,9 +94,11 @@ export function QuickAddSheet() {
 
 function QuickAddForm({
   initialKind,
+  autoFocusAmount,
   onDone,
 }: {
   initialKind: ComposeKind;
+  autoFocusAmount: boolean;
   onDone: () => void;
 }) {
   const categories = useAtomValue(categoriesAtom);
@@ -255,6 +264,7 @@ function QuickAddForm({
       {/* The figure you are writing: mono and tabular like every amount in the
           app (§12.3), and big enough to be the only thing you look at. */}
       <AmountInput
+        autoFocus={autoFocusAmount}
         value={f.amountStr}
         onValueChange={f.onAmountChange}
         onNegativeResult={
