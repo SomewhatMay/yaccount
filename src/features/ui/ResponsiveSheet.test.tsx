@@ -1,38 +1,30 @@
 import { describe, expect, it, vi } from "vitest";
-import { isValidElement, type ReactElement, type ReactNode } from "react";
+import {
+  isValidElement,
+  type ReactElement,
+  type ReactNode,
+  type RefObject,
+} from "react";
 import { ResponsiveSheet } from "@/features/ui/ResponsiveSheet";
 import { SheetContent, SheetTitle } from "@/components/ui/sheet";
 
-const useMediaQueryMock = vi.fn(() => false);
-const focusTitleMock = vi.fn();
+const SM_UP_QUERY = "(min-width: 40rem)";
+const useMediaQueryMock = vi.fn((_query: string, fallback = false) => fallback);
 
 vi.mock("@/features/ui/useMediaQuery", () => ({
   SM_UP: "(min-width: 40rem)",
-  useMediaQuery: () => useMediaQueryMock(),
+  useMediaQuery: (query: string, fallback?: boolean) =>
+    useMediaQueryMock(query, fallback),
 }));
 
 vi.mock("react", async (importOriginal) => {
   const actual = await importOriginal<typeof import("react")>();
-  let refIndex = 0;
 
   return {
     ...actual,
     useEffect: vi.fn(),
     useState: <T,>(initialValue: T) => [initialValue, vi.fn()],
-    useRef: <T,>(initialValue: T) => {
-      // Order inside ResponsiveSheet:
-      // 0: baseline (inside useKeyboardInset)
-      // 1: titleRef
-      // 2: bodyRef
-      const idx = refIndex++;
-      if (idx === 1) {
-        return { current: { focus: focusTitleMock } };
-      }
-      return { current: initialValue };
-    },
-    __resetRefIndex: () => {
-      refIndex = 0;
-    },
+    useRef: <T,>(initialValue: T) => ({ current: initialValue }),
   };
 });
 
@@ -52,36 +44,44 @@ function findElementByType(
   return findElementByType(node.props.children as ReactNode, targetType);
 }
 
-async function renderSheet(sideways: boolean) {
-  useMediaQueryMock.mockReturnValue(sideways);
-  focusTitleMock.mockReset();
-  const reactMod = (await import("react")) as unknown as {
-    __resetRefIndex: () => void;
-  };
-  reactMod.__resetRefIndex();
+function renderSheet(sideways: boolean) {
+  useMediaQueryMock.mockReset();
+  useMediaQueryMock.mockImplementation((query: string) =>
+    query === SM_UP_QUERY ? sideways : false,
+  );
 
-  return ResponsiveSheet({
+  const tree = ResponsiveSheet({
     open: true,
     onOpenChange: vi.fn(),
     title: "Add an entry",
     children: "Body",
   });
+  const title = findElementByType(tree, SheetTitle);
+  const content = findElementByType(tree, SheetContent);
+  const focusTitleMock = vi.fn();
+
+  // Bind the mocked DOM node directly to the actual ref prop passed to SheetTitle.
+  const titleRef = title?.props.ref as RefObject<{ focus: typeof focusTitleMock } | null>;
+  if (titleRef && typeof titleRef === "object") {
+    titleRef.current = { focus: focusTitleMock };
+  }
+
+  return { tree, title, content, focusTitleMock };
 }
 
 describe("ResponsiveSheet", () => {
-  it("suppresses the focus outline on SheetTitle while keeping it programmatically focusable", async () => {
-    const tree = await renderSheet(false);
-    const title = findElementByType(tree, SheetTitle);
+  it("suppresses the focus outline on SheetTitle while keeping it programmatically focusable", () => {
+    const { title } = renderSheet(false);
 
     expect(title).not.toBeNull();
     expect(title!.props.tabIndex).toBe(-1);
     expect(String(title!.props.className ?? "")).toContain("focus:outline-none");
   });
 
-  it("focuses the sheet title on mobile open to prevent iOS keyboard jump", async () => {
-    const tree = await renderSheet(false);
-    const content = findElementByType(tree, SheetContent);
+  it("focuses the sheet title node on mobile open to prevent iOS keyboard jump", () => {
+    const { content, focusTitleMock } = renderSheet(false);
 
+    expect(useMediaQueryMock).toHaveBeenCalledWith(SM_UP_QUERY, true);
     expect(content).not.toBeNull();
     expect(content!.props.side).toBe("bottom");
 
@@ -95,9 +95,8 @@ describe("ResponsiveSheet", () => {
     expect(focusTitleMock).toHaveBeenCalledWith({ preventScroll: true });
   });
 
-  it("does not intercept open autofocus on desktop side sheets", async () => {
-    const tree = await renderSheet(true);
-    const content = findElementByType(tree, SheetContent);
+  it("does not intercept open autofocus on desktop side sheets", () => {
+    const { content, focusTitleMock } = renderSheet(true);
 
     expect(content).not.toBeNull();
     expect(content!.props.side).toBe("right");

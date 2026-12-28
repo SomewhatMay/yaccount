@@ -2,12 +2,21 @@ import { describe, expect, it, vi } from "vitest";
 import { isValidElement, type ReactElement, type ReactNode } from "react";
 import { QuickAddSheet } from "@/features/shell/QuickAddSheet";
 import { AmountInput } from "@/features/ui";
+import { Input } from "@/components/ui/input";
 
-const useMediaQueryMock = vi.fn(() => true);
+const SM_UP_QUERY = "(min-width: 40rem)";
+const FINE_POINTER_QUERY = "(hover: hover) and (pointer: fine)";
+
+const mediaMatches = new Map<string, boolean>();
+const useMediaQuerySpy = vi.fn(
+  (query: string, fallback = false) => mediaMatches.get(query) ?? fallback,
+);
 
 vi.mock("@/features/ui/useMediaQuery", () => ({
   SM_UP: "(min-width: 40rem)",
-  useMediaQuery: () => useMediaQueryMock(),
+  FINE_POINTER: "(hover: hover) and (pointer: fine)",
+  useMediaQuery: (query: string, fallback?: boolean) =>
+    useMediaQuerySpy(query, fallback),
 }));
 
 vi.mock("react", async (importOriginal) => {
@@ -85,27 +94,79 @@ function findElementByType(
   return findElementByType(node.props.children as ReactNode, targetType);
 }
 
-function renderAmountInput(sideways: boolean) {
-  useMediaQueryMock.mockReturnValue(sideways);
+function renderAmountControls({
+  sideways,
+  finePointer,
+}: {
+  sideways: boolean;
+  finePointer: boolean;
+}) {
+  mediaMatches.clear();
+  mediaMatches.set(SM_UP_QUERY, sideways);
+  mediaMatches.set(FINE_POINTER_QUERY, finePointer);
+  useMediaQuerySpy.mockClear();
+
   const sheetTree = QuickAddSheet();
   const formElement = sheetTree.props.children as ReactElement<Record<string, unknown>>;
   const formComponent = formElement.type as (props: Record<string, unknown>) => ReactNode;
   const formTree = formComponent(formElement.props);
-  return findElementByType(formTree, AmountInput);
+  const amountInput = findElementByType(formTree, AmountInput);
+  const renderedAmountTree = amountInput
+    ? AmountInput(amountInput.props as unknown as Parameters<typeof AmountInput>[0])
+    : null;
+  const input = findElementByType(renderedAmountTree, Input);
+
+  return { amountInput, input };
 }
 
 describe("QuickAddSheet amount autofocus", () => {
-  it("autofocuses the amount input on desktop", () => {
-    const amountInput = renderAmountInput(true);
+  it("autofocuses the amount input on wide fine-pointer desktop", () => {
+    const { amountInput, input } = renderAmountControls({
+      sideways: true,
+      finePointer: true,
+    });
 
+    expect(useMediaQuerySpy).toHaveBeenCalledWith(SM_UP_QUERY, true);
+    expect(useMediaQuerySpy).toHaveBeenCalledWith(FINE_POINTER_QUERY, false);
     expect(amountInput).not.toBeNull();
     expect(amountInput!.props.autoFocus).toBe(true);
+    expect(input).not.toBeNull();
+    expect(input!.props.autoFocus).toBe(true);
   });
 
-  it("does not autofocus the amount input on mobile so iOS avoids keyboard jump", () => {
-    const amountInput = renderAmountInput(false);
+  it("does not autofocus the amount input on wide touch devices (iPad / landscape iPhone)", () => {
+    const { amountInput, input } = renderAmountControls({
+      sideways: true,
+      finePointer: false,
+    });
 
     expect(amountInput).not.toBeNull();
     expect(amountInput!.props.autoFocus).toBe(false);
+    expect(input).not.toBeNull();
+    expect(input!.props.autoFocus).toBe(false);
+  });
+
+  it("does not autofocus the amount input on mobile portrait so iOS avoids keyboard jump", () => {
+    const { amountInput, input } = renderAmountControls({
+      sideways: false,
+      finePointer: false,
+    });
+
+    expect(amountInput).not.toBeNull();
+    expect(amountInput!.props.autoFocus).toBe(false);
+    expect(input).not.toBeNull();
+    expect(input!.props.autoFocus).toBe(false);
+  });
+
+  it("does not autofocus the amount input in a narrow bottom-sheet desktop window", () => {
+    const { amountInput, input } = renderAmountControls({
+      sideways: false,
+      finePointer: true,
+    });
+
+    expect(amountInput).not.toBeNull();
+    expect(amountInput!.props.autoFocus).toBe(false);
+    expect(input).not.toBeNull();
+    expect(input!.props.autoFocus).toBe(false);
   });
 });

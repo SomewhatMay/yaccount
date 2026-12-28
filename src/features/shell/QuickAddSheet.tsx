@@ -28,7 +28,7 @@ import {
 import { categoryColor } from "@/features/category-color";
 import { CategoryGlyph } from "@/features/category-icons";
 import { AmountInput, Eyebrow, Money, ResponsiveSheet } from "@/features/ui";
-import { SM_UP, useMediaQuery } from "@/features/ui/useMediaQuery";
+import { FINE_POINTER, SM_UP, useMediaQuery } from "@/features/ui/useMediaQuery";
 import { ContainerSelectItems } from "@/features/containers/ContainerSelectItems";
 import { FillContainerRow } from "@/features/ledger/FillContainerRow";
 import { SignToggle } from "@/features/ledger/SignToggle";
@@ -71,6 +71,7 @@ const KINDS: { value: ComposeKind; label: string }[] = [
 export function QuickAddSheet() {
   const [openKind, setOpenKind] = useAtom(quickAddAtom);
   const sideways = useMediaQuery(SM_UP, true);
+  const finePointer = useMediaQuery(FINE_POINTER, false);
 
   return (
     <ResponsiveSheet
@@ -83,7 +84,7 @@ export function QuickAddSheet() {
       {openKind !== null && (
         <QuickAddForm
           initialKind={openKind}
-          autoFocusAmount={sideways}
+          autoFocusAmount={sideways && finePointer}
           onDone={() => setOpenKind(null)}
         />
       )}

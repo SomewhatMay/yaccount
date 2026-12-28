@@ -24,11 +24,27 @@ describe("iPhone PWA interaction layout", () => {
     const shell = read("../AppShell.tsx");
     const fab = read("../shell/QuickAddFab.tsx");
 
-    // FAB is size-14 (3.5rem) sitting 0.5rem above --mobile-tab-bar-height (4rem total above tab bar).
-    // Main content reserves --mobile-tab-bar-height + 5.5rem so bottom cards scroll cleanly above the FAB.
-    expect(fab).toContain("size-14");
-    expect(shell).toContain(
-      "calc(var(--mobile-tab-bar-height) + 5.5rem + env(safe-area-inset-bottom, 0px))",
+    const fabSizeMatch = fab.match(/\bsize-(\d+(?:\.\d+)?)\b/);
+    const fabBottomMatch = fab.match(
+      /bottom-\[calc\(var\(--mobile-tab-bar-height\)_\+_(\d+(?:\.\d+)?)rem_\+_env\(safe-area-inset-bottom,0px\)\)\]/,
+    );
+    const mainPaddingMatch = shell.match(
+      /calc\(var\(--mobile-tab-bar-height\)\s*\+\s*(\d+(?:\.\d+)?)rem\s*\+\s*env\(safe-area-inset-bottom,\s*0px\)\)/,
+    );
+
+    expect(fabSizeMatch).not.toBeNull();
+    expect(fabBottomMatch).not.toBeNull();
+    expect(mainPaddingMatch).not.toBeNull();
+
+    // Tailwind spacing scale: 1 unit = 0.25rem.
+    const fabHeightRem = Number(fabSizeMatch![1]) * 0.25;
+    const fabBottomOffsetRem = Number(fabBottomMatch![1]);
+    const mainBottomExtraRem = Number(mainPaddingMatch![1]);
+
+    // Main content bottom padding (above --mobile-tab-bar-height + safe-area) must
+    // exceed the FAB's bottom offset + height with at least 1rem breathing room.
+    expect(mainBottomExtraRem).toBeGreaterThanOrEqual(
+      fabBottomOffsetRem + fabHeightRem + 1,
     );
   });
 
@@ -108,7 +124,7 @@ describe("iPhone PWA interaction layout", () => {
       .filter(
         (path) =>
           /\.tsx?$/.test(path) &&
-          path !== "ui/RowActions.tsx" &&
+          path.replace(/\\/g, "/") !== "ui/RowActions.tsx" &&
           !path.endsWith(".test.ts"),
       )
       .filter((path) =>
