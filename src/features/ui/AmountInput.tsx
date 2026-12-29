@@ -155,7 +155,7 @@ export function AmountInput({
   );
 
   return (
-    <div className={cn("min-w-0", wrapperClassName)}>
+    <div data-focus-reveal-group="" className={cn("min-w-0", wrapperClassName)}>
       {prefix ? (
         <div className={cn("flex items-center", inputRowClassName)}>
           {prefix}
@@ -178,51 +178,41 @@ export function AmountInput({
         </p>
       )}
 
-      <div
-        className={cn(
-          "grid transition-[grid-template-rows,opacity] duration-[var(--dur-2)] ease-[var(--ease-register)] motion-reduce:transition-none",
-          focused
-            ? "grid-rows-[1fr] opacity-100"
-            : "pointer-events-none grid-rows-[0fr] opacity-0",
-        )}
-        aria-hidden={!focused}
-      >
-        <div className="overflow-hidden">
-          <div
-            role="toolbar"
-            aria-label="Arithmetic operators"
-            className={cn(
-              "flex flex-wrap items-center gap-1 pt-1.5",
-              align === "center" && "justify-center",
-              align === "right" && "justify-end",
-            )}
-          >
-            {OPERATORS.map((op) => (
-              <button
-                key={op.label}
-                type="button"
-                tabIndex={focused ? 0 : -1}
-                aria-label={op.ariaLabel}
-                onPointerDown={(e) => e.preventDefault()}
-                onMouseDown={(e) => e.preventDefault()}
-                onClick={() => {
-                  if (op.insert === "=") {
-                    commitExpression();
-                  } else {
-                    insertToken(op.insert);
-                  }
-                }}
-                className={cn(
-                  "border-input bg-surface-sunken/80 hover:bg-accent hover:text-foreground text-muted-foreground flex h-7 min-w-7 items-center justify-center rounded-md border px-1.5 font-mono text-xs font-medium transition-colors duration-[var(--dur-1)] select-none",
-                  op.insert === "=" && "text-primary border-primary/40",
-                )}
-              >
-                {op.label}
-              </button>
-            ))}
-          </div>
+      {focused && (
+        <div
+          role="toolbar"
+          aria-label="Arithmetic operators"
+          className={cn(
+            "flex flex-wrap items-center gap-1 pt-1.5",
+            align === "center" && "justify-center",
+            align === "right" && "justify-end",
+          )}
+        >
+          {OPERATORS.map((op) => (
+            <button
+              key={op.label}
+              type="button"
+              tabIndex={-1}
+              aria-label={op.ariaLabel}
+              onPointerDown={(e) => e.preventDefault()}
+              onMouseDown={(e) => e.preventDefault()}
+              onClick={() => {
+                if (op.insert === "=") {
+                  commitExpression();
+                } else {
+                  insertToken(op.insert);
+                }
+              }}
+              className={cn(
+                "border-input bg-surface-sunken/80 hover:bg-accent hover:text-foreground text-muted-foreground flex h-7 min-w-7 items-center justify-center rounded-md border px-1.5 font-mono text-xs font-medium transition-colors duration-[var(--dur-1)] select-none",
+                op.insert === "=" && "text-primary border-primary/40",
+              )}
+            >
+              {op.label}
+            </button>
+          ))}
         </div>
-      </div>
+      )}
     </div>
   );
 }

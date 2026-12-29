@@ -251,4 +251,84 @@ test.describe("Containers, ledger category filter, fill button, and arithmetic",
       page.getByRole("button", { name: "Money in — switch to money out" }),
     ).toBeVisible();
   });
+
+  test("E2E-5: mobile sheet focus positioning and Tab order for AmountInput", async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await createCategory(page, "Cafe", "Expense");
+
+    async function expectInsideSheetBody(locator: ReturnType<Page["locator"]>) {
+      const sheetBody = page.locator('[data-slot="sheet-body"]');
+      await expect(sheetBody).toBeVisible();
+      await expect(locator).toBeVisible();
+      await expect
+        .poll(async () => {
+          const [bodyBox, targetBox] = await Promise.all([
+            sheetBody.boundingBox(),
+            locator.boundingBox(),
+          ]);
+          if (!bodyBox || !targetBox) return false;
+          return (
+            targetBox.y >= bodyBox.y - 1 &&
+            targetBox.y + targetBox.height <= bodyBox.y + bodyBox.height + 1
+          );
+        })
+        .toBe(true);
+    }
+
+    // 1. QuickAddSheet on mobile: focus Amount, verify full group fits, Tab skips operator strip, tap Vendor/Notes.
+    await openQuickAdd(page);
+    const quickAmount = page.getByLabel("Amount");
+    const quickGroup = page.locator("[data-focus-reveal-group]").first();
+    await quickAmount.click();
+    await expect(
+      page.getByRole("toolbar", { name: "Arithmetic operators" }),
+    ).toBeVisible();
+    await expectInsideSheetBody(quickGroup);
+
+    await page.keyboard.press("Tab");
+    const quickVendor = page.getByLabel("Vendor");
+    await expect(quickVendor).toBeFocused();
+    await expect(page.getByRole("toolbar", { name: "Arithmetic operators" })).toHaveCount(
+      0,
+    );
+    await expectInsideSheetBody(quickVendor);
+
+    const quickNotes = page.getByLabel("Notes");
+    await quickNotes.click();
+    await expect(quickNotes).toBeFocused();
+    await expectInsideSheetBody(quickNotes);
+
+    // Log a transaction so we can verify EditTransactionSheet as well.
+    await quickAmount.fill("12.50");
+    await quickVendor.fill("Morning Coffee");
+    await chooseOption(page, "Category", "Cafe");
+    await page.getByRole("button", { name: "Log expense" }).click();
+    await expect(page.getByRole("heading", { name: "Add an entry" })).toBeHidden();
+
+    // 2. EditTransactionSheet on mobile: repeat focus, Tab order, and Notes positioning checks.
+    await openReady(page, "/ledger", "Ledger");
+    await page.getByText("Morning Coffee").click();
+    await expect(page.getByRole("heading", { name: "Edit transaction" })).toBeVisible();
+
+    const editAmount = page.getByLabel("Amount");
+    const editGroup = page.locator("[data-focus-reveal-group]").first();
+    await editAmount.click();
+    await expect(
+      page.getByRole("toolbar", { name: "Arithmetic operators" }),
+    ).toBeVisible();
+    await expectInsideSheetBody(editGroup);
+
+    await page.keyboard.press("Tab");
+    await expect(page.getByRole("toolbar", { name: "Arithmetic operators" })).toHaveCount(
+      0,
+    );
+    await expect(page.getByRole("combobox", { name: "Container" })).toBeFocused();
+
+    const editNotes = page.getByLabel("Notes");
+    await editNotes.click();
+    await expect(editNotes).toBeFocused();
+    await expectInsideSheetBody(editNotes);
+  });
 });

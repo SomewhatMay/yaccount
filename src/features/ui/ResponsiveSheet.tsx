@@ -8,7 +8,7 @@ import {
   SheetTitle,
 } from "@/components/ui/sheet";
 import { SM_UP, useMediaQuery } from "@/features/ui/useMediaQuery";
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { cn } from "@/lib/utils";
 import {
   focusedScrollDelta,
@@ -95,24 +95,61 @@ export function ResponsiveSheet({
   const { inset, lift } = useKeyboardInset(open && !sideways);
   const titleRef = useRef<HTMLHeadingElement>(null);
   const bodyRef = useRef<HTMLDivElement>(null);
+  const revealFrameRef = useRef(0);
 
-  function revealFocusedField() {
+  const hasFocusedDescendant = useCallback((): boolean => {
     const body = bodyRef.current;
     const focused = document.activeElement;
-    if (!body || !(focused instanceof HTMLElement) || !body.contains(focused)) return;
-    const delta = focusedScrollDelta(
-      body.getBoundingClientRect(),
-      focused.getBoundingClientRect(),
-      16,
-    );
-    if (delta) body.scrollTop += delta;
-  }
+    return Boolean(body && focused instanceof HTMLElement && body.contains(focused));
+  }, []);
+
+  const scheduleReveal = useCallback(() => {
+    cancelAnimationFrame(revealFrameRef.current);
+    revealFrameRef.current = requestAnimationFrame(() => {
+      revealFrameRef.current = 0;
+      const body = bodyRef.current;
+      const focused = document.activeElement;
+      if (!body || !(focused instanceof HTMLElement) || !body.contains(focused)) return;
+      const group = focused.closest("[data-focus-reveal-group]");
+      const target = group && body.contains(group) ? group : focused;
+      const delta = focusedScrollDelta(
+        body.getBoundingClientRect(),
+        target.getBoundingClientRect(),
+        16,
+      );
+      if (delta) body.scrollTop += delta;
+    });
+  }, []);
 
   useEffect(() => {
     if (!open || sideways) return;
-    const frame = requestAnimationFrame(revealFocusedField);
-    return () => cancelAnimationFrame(frame);
-  }, [inset, lift, open, sideways]);
+    scheduleReveal();
+    return () => {
+      cancelAnimationFrame(revealFrameRef.current);
+      revealFrameRef.current = 0;
+    };
+  }, [inset, lift, open, sideways, scheduleReveal]);
+
+  useEffect(() => {
+    if (!open || sideways) return;
+    const body = bodyRef.current;
+    if (!body || typeof ResizeObserver === "undefined") return;
+
+    const observer = new ResizeObserver(() => {
+      if (hasFocusedDescendant()) {
+        scheduleReveal();
+      }
+    });
+    for (const child of Array.from(body.children)) {
+      observer.observe(child);
+    }
+
+    return () => {
+      observer.disconnect();
+      cancelAnimationFrame(revealFrameRef.current);
+      revealFrameRef.current = 0;
+    };
+  }, [open, sideways, hasFocusedDescendant, scheduleReveal]);
   const header = (
     <SheetHeader>
       <SheetTitle ref={titleRef} tabIndex={-1} className="font-display text-xl">
@@ -150,7 +187,12 @@ export function ResponsiveSheet({
         <div
           ref={bodyRef}
           data-slot="sheet-body"
-          onFocusCapture={() => requestAnimationFrame(revealFocusedField)}
+          onFocusCapture={() => scheduleReveal()}
+          onTransitionEnd={() => {
+            if (open && !sideways && hasFocusedDescendant()) {
+              scheduleReveal();
+            }
+          }}
           className={cn(
             "min-h-0 flex-1 [scroll-padding-bottom:calc(1rem+env(safe-area-inset-bottom,0px))] overflow-x-hidden overflow-y-auto overscroll-contain",
             scrollHeader && "space-y-4",
