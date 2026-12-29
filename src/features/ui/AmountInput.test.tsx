@@ -26,7 +26,9 @@ interface AnyElementProps {
   onKeyDown?: (event: { key: string; preventDefault: () => void }) => void;
   className?: string;
   role?: string;
+  hidden?: boolean;
   tabIndex?: number;
+  "data-testid"?: string;
   "data-focus-reveal-group"?: string | boolean;
   children?: ReactNode;
 }
@@ -126,12 +128,22 @@ describe("AmountInput", () => {
     expect(tree.props["data-focus-reveal-group"]).not.toBeUndefined();
   });
 
-  it("omits the operator strip and height animation classes when unfocused", () => {
+  it("keeps the operator strip and preview mounted with hidden when unfocused/plain so blur never triggers FocusScope removedNodes", () => {
     mockedFocused = false;
     const tree = AmountInput({ value: "10", onValueChange: vi.fn() });
     const elements = collectElements(tree);
 
-    expect(elements.some((el) => el.props.role === "toolbar")).toBe(false);
+    const toolbar = elements.find((el) => el.props.role === "toolbar");
+    expect(toolbar).toBeDefined();
+    expect(toolbar!.props.hidden).toBe(true);
+    expect(toolbar!.props.className?.split(/\s+/)).toContain("hidden");
+    expect(toolbar!.props.className?.split(/\s+/)).not.toContain("flex");
+
+    const preview = elements.find((el) => el.props["data-testid"] === "amount-preview");
+    expect(preview).toBeDefined();
+    expect(preview!.props.hidden).toBe(true);
+    expect(preview!.props.className?.split(/\s+/)).toContain("hidden");
+
     expect(elements.some((el) => el.props.className?.includes("grid-rows-[0fr]"))).toBe(
       false,
     );
@@ -142,13 +154,21 @@ describe("AmountInput", () => {
     ).toBe(false);
   });
 
-  it("keeps all operator strip buttons out of tab order (tabIndex=-1) when focused without height animation", () => {
+  it("shows the operator strip synchronously with tabIndex=-1 on all buttons when focused without height animation", () => {
     mockedFocused = true;
-    const tree = AmountInput({ value: "10", onValueChange: vi.fn() });
+    const tree = AmountInput({ value: "10 + 5", onValueChange: vi.fn() });
     const elements = collectElements(tree);
 
     const toolbar = elements.find((el) => el.props.role === "toolbar");
     expect(toolbar).toBeDefined();
+    expect(toolbar!.props.hidden).toBe(false);
+    expect(toolbar!.props.className?.split(/\s+/)).toContain("flex");
+    expect(toolbar!.props.className?.split(/\s+/)).not.toContain("hidden");
+
+    const preview = elements.find((el) => el.props["data-testid"] === "amount-preview");
+    expect(preview).toBeDefined();
+    expect(preview!.props.hidden).toBe(false);
+    expect(preview!.props.className?.split(/\s+/)).not.toContain("hidden");
 
     const buttons = collectElements(toolbar!).filter((el) => el.type === "button");
     expect(buttons).toHaveLength(8);
