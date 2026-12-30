@@ -7,6 +7,7 @@ import { DiagnosticsPanel } from "@/features/settings/DiagnosticsPanel";
 import { ErrorBoundary } from "@/features/ErrorBoundary";
 import { PageHeader } from "@/features/ui";
 import { Button } from "@/components/ui/button";
+import { BUILD_INFO, formatBuildLabel } from "@/lib/build-info";
 
 /**
  * Device appearance, data controls and the facts needed to diagnose this copy.
@@ -32,6 +33,24 @@ export function SettingsView() {
       </ErrorBoundary>
 
       {process.env.NODE_ENV === "development" && <SelfTest />}
+
+      <footer
+        data-testid="settings-version-footer"
+        className="text-muted-foreground border-t pt-4 font-mono text-xs"
+      >
+        {BUILD_INFO.commitUrl ? (
+          <a
+            href={BUILD_INFO.commitUrl}
+            target="_blank"
+            rel="noreferrer"
+            className="underline-offset-2 hover:underline"
+          >
+            {formatBuildLabel(BUILD_INFO)}
+          </a>
+        ) : (
+          formatBuildLabel(BUILD_INFO)
+        )}
+      </footer>
     </div>
   );
 }

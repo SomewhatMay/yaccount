@@ -32,6 +32,21 @@ export function createBuildInfo(environment: BuildEnvironment): BuildInfo {
   };
 }
 
+export function buildVersionString(packageVersion: string, commitCount: number): string {
+  const match = /^v?(\d+)\.(\d+)(?:\.|$)/.exec(packageVersion.trim());
+  if (!match) {
+    throw new Error(`Invalid package version: ${packageVersion}`);
+  }
+  if (!Number.isInteger(commitCount) || commitCount < 0) {
+    throw new Error(`Invalid commit count: ${commitCount}`);
+  }
+  return `${match[1]}.${match[2]}.${commitCount}`;
+}
+
+export function formatBuildLabel(info: Pick<BuildInfo, "version" | "shortSha">): string {
+  return `v${info.version.replace(/^v/, "")} · ${info.shortSha}`;
+}
+
 export function buildInfoFacts(info: BuildInfo): Record<string, string | number | null> {
   return {
     "app version": info.version,

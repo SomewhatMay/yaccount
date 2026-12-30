@@ -22,6 +22,8 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
 
       - name: Setup Node
         uses: actions/setup-node@v4
@@ -50,7 +52,8 @@ jobs:
 
       - name: Stamp build identity
         run: |
-          node -p '"NEXT_PUBLIC_YACCOUNT_VERSION=" + require("./package.json").version' >> "$GITHUB_ENV"
+          COUNT=$(git rev-list --count HEAD)
+          node -e 'const [maj, min] = require("./package.json").version.split("."); const count = Number(process.argv[1]); if (!maj || !min || !Number.isInteger(count) || count < 0) process.exit(1); console.log(`NEXT_PUBLIC_YACCOUNT_VERSION=${maj}.${min}.${count}`);' "$COUNT" >> "$GITHUB_ENV"
           echo "NEXT_PUBLIC_YACCOUNT_SHA=$GITHUB_SHA" >> "$GITHUB_ENV"
           echo "NEXT_PUBLIC_YACCOUNT_REPOSITORY_URL=$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" >> "$GITHUB_ENV"
           echo "NEXT_PUBLIC_YACCOUNT_BUILD_TIME=$(date -u +'%Y-%m-%dT%H:%M:%SZ')" >> "$GITHUB_ENV"
