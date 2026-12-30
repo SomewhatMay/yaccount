@@ -102,20 +102,64 @@ interface SheetElementProps {
   children?: ReactNode;
 }
 
-function findByDataSlot(
+interface ReactPortalNode {
+  $$typeof: symbol;
+  containerInfo: unknown;
+  children: ReactNode;
+}
+
+function isReactPortal(node: unknown): node is ReactPortalNode {
+  return (
+    typeof node === "object" &&
+    node !== null &&
+    "$$typeof" in node &&
+    (node as { $$typeof: unknown }).$$typeof === Symbol.for("react.portal")
+  );
+}
+
+function findDirectByDataSlot(
   node: ReactNode,
   slot: string,
 ): ReactElement<SheetElementProps> | null {
   if (Array.isArray(node)) {
     for (const child of node) {
-      const found = findByDataSlot(child, slot);
+      const found = findDirectByDataSlot(child, slot);
       if (found) return found;
     }
     return null;
   }
   if (!isValidElement<SheetElementProps>(node)) return null;
   if (node.props["data-slot"] === slot) return node;
-  return findByDataSlot(node.props.children, slot);
+  return findDirectByDataSlot(node.props.children, slot);
+}
+
+function findPortalByDataSlot(
+  node: ReactNode,
+  slot: string,
+): { portal: ReactPortalNode; element: ReactElement<SheetElementProps> } | null {
+  if (Array.isArray(node)) {
+    for (const child of node) {
+      const found = findPortalByDataSlot(child, slot);
+      if (found) return found;
+    }
+    return null;
+  }
+  if (isReactPortal(node)) {
+    const element = findDirectByDataSlot(node.children, slot);
+    if (element) return { portal: node, element };
+    return null;
+  }
+  if (!isValidElement<SheetElementProps>(node)) return null;
+  return findPortalByDataSlot(node.props.children, slot);
+}
+
+function findByDataSlot(
+  node: ReactNode,
+  slot: string,
+): ReactElement<SheetElementProps> | null {
+  return (
+    findDirectByDataSlot(node, slot) ?? findPortalByDataSlot(node, slot)?.element ?? null
+  );
 }
 
 function findSheetContent(node: ReactNode): ReactElement<SheetElementProps> | null {
@@ -170,7 +214,7 @@ describe("ResponsiveSheet focus positioning", () => {
 
     vi.stubGlobal("HTMLElement", FakeHTMLElement);
     vi.stubGlobal("window", { visualViewport: undefined });
-    vi.stubGlobal("document", { activeElement: null });
+    vi.stubGlobal("document", { activeElement: null, body: { nodeType: 1 } });
     vi.stubGlobal(
       "requestAnimationFrame",
       vi.fn((cb: FrameRequestCallback) => {
@@ -413,5 +457,22 @@ describe("ResponsiveSheet focus positioning", () => {
       "--kb": "264px",
       "--sheet-occlusion": "67px",
     });
+  });
+
+  it("portals [data-slot=sheet-fixed-anchor] directly to document.body when open and not sideways", () => {
+    const tree = renderSheetTree(true);
+
+    // Must NOT be rendered inline in the caller's DOM tree (avoids content-visibility/transform traps).
+    expect(findDirectByDataSlot(tree, "sheet-fixed-anchor")).toBeNull();
+
+    // Must be portaled directly to document.body.
+    const portaled = findPortalByDataSlot(tree, "sheet-fixed-anchor");
+    expect(portaled).not.toBeNull();
+    expect(portaled?.portal.containerInfo).toBe(globalThis.document.body);
+
+    // Must not render when closed or sideways.
+    expect(findByDataSlot(renderSheetTree(false), "sheet-fixed-anchor")).toBeNull();
+    mockedSideways = true;
+    expect(findByDataSlot(renderSheetTree(true), "sheet-fixed-anchor")).toBeNull();
   });
 });

@@ -9,6 +9,7 @@ import {
 } from "@/components/ui/sheet";
 import { SM_UP, useMediaQuery } from "@/features/ui/useMediaQuery";
 import { useCallback, useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { cn } from "@/lib/utils";
 import {
   fixedBottomHeight,
@@ -193,14 +194,19 @@ export function ResponsiveSheet({
 
   return (
     <>
-      {open && !sideways && (
-        <div
-          ref={fixedAnchorRef}
-          aria-hidden="true"
-          data-slot="sheet-fixed-anchor"
-          className="pointer-events-none fixed inset-x-0 bottom-0 h-0"
-        />
-      )}
+      {open &&
+        !sideways &&
+        typeof document !== "undefined" &&
+        document.body &&
+        createPortal(
+          <div
+            ref={fixedAnchorRef}
+            aria-hidden="true"
+            data-slot="sheet-fixed-anchor"
+            className="pointer-events-none fixed inset-x-0 bottom-0 h-0"
+          />,
+          document.body,
+        )}
       <Sheet open={open} onOpenChange={onOpenChange}>
         <SheetContent
           side={sideways ? "right" : "bottom"}
