@@ -331,4 +331,66 @@ test.describe("Containers, ledger category filter, fill button, and arithmetic",
     await expect(editNotes).toBeFocused();
     await expectInsideSheetBody(editNotes);
   });
+
+  test("E2E-6: resizes-content mobile keyboard does not double-lift, paint occlusion cover, or crush QuickAddSheet", async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await openReady(page, "/", "Dashboard");
+    await openQuickAdd(page);
+
+    const sheet = page.locator('[data-slot="sheet-content"][data-side="bottom"]');
+    const sheetBody = page.locator('[data-slot="sheet-body"]');
+    await expect(sheet).toBeVisible();
+
+    const amount = page.getByLabel("Amount");
+    await amount.click();
+    await expect(amount).toBeFocused();
+
+    // Simulate iOS 26 Safari / Android Chrome interactiveWidget="resizes-content":
+    // both the layout viewport (position: fixed; bottom: 0) and visualViewport shrink 844 -> 440.
+    await page.setViewportSize({ width: 390, height: 440 });
+
+    await expect
+      .poll(async () =>
+        sheet.evaluate((node) => ({
+          kb: node.style.getPropertyValue("--kb"),
+          maxH: node.style.getPropertyValue("--sheet-max-h"),
+          occlusion: getComputedStyle(node, "::after").height,
+          translate: node.style.translate,
+        })),
+      )
+      .toEqual({
+        kb: "0px",
+        maxH: "440px",
+        occlusion: "0px",
+        translate: expect.stringMatching(/^0px(\s+0px)?$/),
+      });
+
+    // SheetContent uses full available height (not double-shrunk to <200px) and stays grounded at bottom.
+    const sheetBox = await sheet.boundingBox();
+    expect(sheetBox).not.toBeNull();
+    expect(sheetBox!.height).toBeGreaterThanOrEqual(300);
+    expect(sheetBox!.y + sheetBox!.height).toBeLessThanOrEqual(441);
+    expect(sheetBox!.y + sheetBox!.height).toBeGreaterThanOrEqual(430);
+
+    // Focus Notes and confirm it stays inside the scrollable sheet body and Log expense is reachable.
+    const notes = page.getByLabel("Notes");
+    await notes.scrollIntoViewIfNeeded();
+    await notes.click();
+    await expect(notes).toBeFocused();
+
+    const logExpense = page.getByRole("button", { name: "Log expense" });
+    await logExpense.scrollIntoViewIfNeeded();
+    await expect(logExpense).toBeVisible();
+    const [bodyBox, submitBox] = await Promise.all([
+      sheetBody.boundingBox(),
+      logExpense.boundingBox(),
+    ]);
+    expect(bodyBox).not.toBeNull();
+    expect(submitBox).not.toBeNull();
+    expect(submitBox!.y + submitBox!.height).toBeLessThanOrEqual(
+      bodyBox!.y + bodyBox!.height + 2,
+    );
+  });
 });
