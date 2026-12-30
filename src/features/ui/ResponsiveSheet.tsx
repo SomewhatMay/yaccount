@@ -126,12 +126,51 @@ export function ResponsiveSheet({
 }) {
   // Prerender assumes the wider layout; the client corrects it on hydration.
   const sideways = useMediaQuery(SM_UP, true);
+  const standalone = useMediaQuery("(display-mode: standalone)");
+  const standaloneIOS =
+    standalone &&
+    (/^(iPhone|iPad|iPod)$/.test(navigator.platform) ||
+      (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1));
   const fixedAnchorRef = useRef<HTMLDivElement>(null);
   const geometry = useKeyboardInset(open && !sideways, fixedAnchorRef);
   const { inset, lift, maxHeight } = geometry;
   const titleRef = useRef<HTMLHeadingElement>(null);
   const bodyRef = useRef<HTMLDivElement>(null);
   const revealFrameRef = useRef(0);
+  const standaloneKeyboardOpen = standaloneIOS && (inset > 0 || maxHeight !== null);
+  const wasStandaloneKeyboardOpen = useRef(false);
+
+  useEffect(() => {
+    const dismissed = wasStandaloneKeyboardOpen.current && !standaloneKeyboardOpen;
+    wasStandaloneKeyboardOpen.current = standaloneKeyboardOpen;
+    if (!dismissed || !open || sideways) return;
+
+    const body = bodyRef.current;
+    const focused = document.activeElement;
+    if (
+      !body ||
+      !(focused instanceof HTMLElement) ||
+      !body.contains(focused) ||
+      !focused.matches("input, textarea, [contenteditable='true']")
+    ) {
+      return;
+    }
+
+    // iOS can restore the viewport while the input still owns its native toolbar.
+    // Give a keyboard swap or a new focus gesture time to cancel the blur.
+    const timer = window.setTimeout(() => {
+      if (document.activeElement === focused) focused.blur();
+    }, 150);
+    const cancel = () => window.clearTimeout(timer);
+    document.addEventListener("focusin", cancel, { once: true });
+    body.addEventListener("pointerdown", cancel, { once: true });
+
+    return () => {
+      cancel();
+      document.removeEventListener("focusin", cancel);
+      body.removeEventListener("pointerdown", cancel);
+    };
+  }, [open, sideways, standaloneKeyboardOpen]);
 
   const hasFocusedDescendant = useCallback((): boolean => {
     const body = bodyRef.current;
@@ -210,6 +249,7 @@ export function ResponsiveSheet({
             ref={fixedAnchorRef}
             aria-hidden="true"
             data-slot="sheet-fixed-anchor"
+            data-keyboard-open={standaloneKeyboardOpen ? "" : undefined}
             className="pointer-events-none fixed inset-x-0 bottom-0 h-0"
           />,
           document.body,

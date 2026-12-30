@@ -130,6 +130,11 @@
   }
 }
 
+/* WebKit may expose the root canvas behind the standalone keyboard chrome. */
+html:has([data-slot="sheet-fixed-anchor"][data-keyboard-open]) {
+  background-color: var(--popover);
+}
+
 /* ═══ yaccount — "The Standing Register" (M11 design system v2) ═══════════════
    The locked §12 "Quiet Register" language, executed further. Same thesis, same
    three typefaces, same iris/emerald semantics. Three deliberate moves:

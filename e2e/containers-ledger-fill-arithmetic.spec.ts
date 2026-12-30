@@ -402,4 +402,41 @@ test.describe("Containers, ledger category filter, fill button, and arithmetic",
       .poll(() => sheet.evaluate((node) => getComputedStyle(node, "::after").height))
       .toBe("0px");
   });
+
+  test("E2E-7: standalone iOS matches the exposed canvas to the sheet and releases focus on keyboard dismissal", async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.emulateMedia({ colorScheme: "dark" });
+    await page.addInitScript(() => {
+      const matchMedia = window.matchMedia.bind(window);
+      window.matchMedia = (query) =>
+        matchMedia(query === "(display-mode: standalone)" ? "(min-width: 0px)" : query);
+      Object.defineProperty(navigator, "platform", { value: "iPhone" });
+    });
+    await openReady(page, "/", "Dashboard");
+    await openQuickAdd(page);
+
+    const sheet = page.locator('[data-slot="sheet-content"][data-side="bottom"]');
+    const amount = page.getByLabel("Amount");
+    const canvas = page.locator("html");
+    const idleColor = await canvas.evaluate(
+      (node) => getComputedStyle(node).backgroundColor,
+    );
+    const sheetColor = await sheet.evaluate(
+      (node) => getComputedStyle(node).backgroundColor,
+    );
+
+    await amount.focus();
+    await page.setViewportSize({ width: 390, height: 440 });
+    await expect(canvas).toHaveCSS("background-color", sheetColor);
+    await expect(amount).toBeFocused();
+
+    // Resize without blurring first, as when iOS dismisses the keyboard
+    // while the browser still has an active text input.
+    await page.setViewportSize({ width: 390, height: 844 });
+    await expect(canvas).toHaveCSS("background-color", idleColor);
+    await expect(amount).not.toBeFocused();
+    await expect(sheet).toBeVisible();
+  });
 });
