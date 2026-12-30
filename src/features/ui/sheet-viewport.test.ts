@@ -1,9 +1,11 @@
 import { describe, expect, it } from "vitest";
 import {
+  fixedBottomHeight,
   keyboardGeometry,
   keyboardInset,
   nextBaseline,
   focusedScrollDelta,
+  resolvedSheetGeometry,
   sheetKeyboardStyle,
   sheetViewportStyle,
 } from "@/features/ui/sheet-viewport";
@@ -71,5 +73,95 @@ describe("iOS bottom-sheet keyboard inset", () => {
     expect(focusedScrollDelta(scrollport, { top: 360, bottom: 450 }, 16)).toBe(66);
     expect(focusedScrollDelta(scrollport, { top: 70, bottom: 120 }, 16)).toBe(-46);
     expect(focusedScrollDelta(scrollport, { top: 150, bottom: 350 }, 16)).toBe(0);
+  });
+
+  it("avoids double-lifting and double-shrinking under resizes-content", () => {
+    expect(
+      resolvedSheetGeometry({
+        baseline: 750,
+        visualHeight: 440,
+        viewportTop: 0,
+        baselineLayout: 750,
+        layoutHeight: 440,
+      }),
+    ).toEqual({
+      inset: 0,
+      lift: 0,
+      maxHeight: 440,
+    });
+  });
+
+  it("handles partial resizes-content where layout shrinks less than visual viewport", () => {
+    expect(
+      resolvedSheetGeometry({
+        baseline: 750,
+        visualHeight: 450,
+        viewportTop: 0,
+        baselineLayout: 750,
+        layoutHeight: 550,
+      }),
+    ).toEqual({
+      inset: 100,
+      lift: 100,
+      maxHeight: 450,
+    });
+  });
+
+  it("preserves resizes-visual Safari pan geometry with maxHeight null", () => {
+    expect(
+      resolvedSheetGeometry({
+        baseline: 616,
+        visualHeight: 352,
+        viewportTop: 196.66,
+        baselineLayout: 844,
+        layoutHeight: 844,
+      }),
+    ).toEqual({
+      inset: 264,
+      lift: 67,
+      maxHeight: null,
+    });
+  });
+
+  it("preserves resizes-visual standalone PWA geometry with maxHeight null", () => {
+    expect(
+      resolvedSheetGeometry({
+        baseline: 812,
+        visualHeight: 500,
+        viewportTop: 0,
+        baselineLayout: 812,
+        layoutHeight: 812,
+      }),
+    ).toEqual({
+      inset: 312,
+      lift: 312,
+      maxHeight: null,
+    });
+  });
+
+  it("emits --sheet-max-h only when maxHeight is provided", () => {
+    expect(sheetViewportStyle(0, 0, 440)).toEqual({
+      translate: "0 -0px",
+      "--kb": "0px",
+      "--sheet-occlusion": "0px",
+      "--sheet-max-h": "440px",
+    });
+
+    const withoutMax = sheetViewportStyle(264, 67, null);
+    expect(withoutMax).toEqual({
+      translate: "0 -67px",
+      "--kb": "264px",
+      "--sheet-occlusion": "67px",
+    });
+    expect(withoutMax).not.toHaveProperty("--sheet-max-h");
+  });
+
+  it("reads fixed bottom height from the probe and falls back safely in jsdom", () => {
+    const probe = { getBoundingClientRect: () => ({ bottom: 750 }) };
+    expect(fixedBottomHeight(probe)).toBe(750);
+
+    const zeroProbe = { getBoundingClientRect: () => ({ bottom: 0 }) };
+    expect(fixedBottomHeight(zeroProbe, 616)).toBe(616);
+    expect(fixedBottomHeight(null, 500)).toBe(500);
   });
 });

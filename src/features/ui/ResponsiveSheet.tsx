@@ -9,60 +9,88 @@ import {
 } from "@/components/ui/sheet";
 import { SM_UP, useMediaQuery } from "@/features/ui/useMediaQuery";
 import { useCallback, useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { cn } from "@/lib/utils";
 import {
+  fixedBottomHeight,
   focusedScrollDelta,
-  keyboardGeometry,
   nextBaseline,
+  resolvedSheetGeometry,
   sheetViewportStyle,
   viewportTop,
+  type SheetGeometry,
 } from "@/features/ui/sheet-viewport";
 
-function useKeyboardInset(active: boolean): { inset: number; lift: number } {
-  const [state, setState] = useState<{
-    active: boolean;
-    inset: number;
-    lift: number;
-  }>({ active, inset: 0, lift: 0 });
-  const baseline = useRef(0);
+function useKeyboardInset(
+  active: boolean,
+  fixedAnchorRef: React.RefObject<HTMLDivElement | null>,
+): SheetGeometry {
+  const [state, setState] = useState<SheetGeometry & { active: boolean }>({
+    active,
+    inset: 0,
+    lift: 0,
+    maxHeight: null,
+  });
+  const baselineVisual = useRef(0);
+  const baselineLayout = useRef(0);
 
   if (state.active !== active) {
-    setState({ active, inset: 0, lift: 0 });
+    setState({ active, inset: 0, lift: 0, maxHeight: null });
   }
 
   useEffect(() => {
     if (!active) {
-      baseline.current = 0;
+      baselineVisual.current = 0;
+      baselineLayout.current = 0;
       return;
     }
 
     const visual = window.visualViewport;
     if (!visual) return;
 
-    baseline.current = visual.height;
+    baselineVisual.current = visual.height;
+    baselineLayout.current = fixedBottomHeight(fixedAnchorRef.current);
     let frame = 0;
     const update = () => {
       cancelAnimationFrame(frame);
       frame = requestAnimationFrame(() => {
-        baseline.current = nextBaseline(baseline.current, visual.height);
-        setState({
-          active: true,
-          ...keyboardGeometry(baseline.current, visual.height, viewportTop(visual)),
+        baselineVisual.current = nextBaseline(baselineVisual.current, visual.height);
+        const layoutHeight = fixedBottomHeight(
+          fixedAnchorRef.current,
+          baselineLayout.current,
+        );
+        baselineLayout.current = nextBaseline(baselineLayout.current, layoutHeight);
+        const next = resolvedSheetGeometry({
+          baseline: baselineVisual.current,
+          visualHeight: visual.height,
+          viewportTop: viewportTop(visual),
+          baselineLayout: baselineLayout.current,
+          layoutHeight,
         });
+        setState((prev) =>
+          prev.active &&
+          prev.inset === next.inset &&
+          prev.lift === next.lift &&
+          prev.maxHeight === next.maxHeight
+            ? prev
+            : { active: true, ...next },
+        );
       });
     };
 
     visual.addEventListener("resize", update);
     visual.addEventListener("scroll", update);
+    window.addEventListener("resize", update);
 
     return () => {
       cancelAnimationFrame(frame);
       visual.removeEventListener("resize", update);
       visual.removeEventListener("scroll", update);
+      window.removeEventListener("resize", update);
     };
-  }, [active]);
+  }, [active, fixedAnchorRef]);
 
-  return active && state.active ? state : { inset: 0, lift: 0 };
+  return active && state.active ? state : { inset: 0, lift: 0, maxHeight: null };
 }
 
 /**
@@ -92,7 +120,8 @@ export function ResponsiveSheet({
 }) {
   // Prerender assumes the wider layout; the client corrects it on hydration.
   const sideways = useMediaQuery(SM_UP, true);
-  const { inset, lift } = useKeyboardInset(open && !sideways);
+  const fixedAnchorRef = useRef<HTMLDivElement>(null);
+  const { inset, lift, maxHeight } = useKeyboardInset(open && !sideways, fixedAnchorRef);
   const titleRef = useRef<HTMLHeadingElement>(null);
   const bodyRef = useRef<HTMLDivElement>(null);
   const revealFrameRef = useRef(0);
@@ -128,7 +157,7 @@ export function ResponsiveSheet({
       cancelAnimationFrame(revealFrameRef.current);
       revealFrameRef.current = 0;
     };
-  }, [inset, lift, open, sideways, scheduleReveal]);
+  }, [inset, lift, maxHeight, open, sideways, scheduleReveal]);
 
   useEffect(() => {
     if (!open || sideways) return;
@@ -164,45 +193,60 @@ export function ResponsiveSheet({
   );
 
   return (
-    <Sheet open={open} onOpenChange={onOpenChange}>
-      <SheetContent
-        side={sideways ? "right" : "bottom"}
-        style={sideways ? undefined : sheetViewportStyle(inset, lift)}
-        onOpenAutoFocus={(event) => {
-          if (!sideways) {
-            event.preventDefault();
-            titleRef.current?.focus({ preventScroll: true });
-          }
-        }}
-        className={cn(
-          "after:bg-popover max-w-full min-w-0 touch-pan-y gap-0 after:pointer-events-none after:absolute after:inset-x-0 after:top-full after:h-[var(--sheet-occlusion,0px)] after:content-['']",
-          // A bottom sheet stops short of the top edge so the screen behind it
-          // stays visible — you are editing a row, not leaving the ledger.
-          "data-[side=bottom]:max-h-[min(88svh,calc(100svh_-_var(--kb,0px)))] data-[side=bottom]:rounded-t-2xl",
-          "sm:max-w-md",
-          className,
+    <>
+      {open &&
+        !sideways &&
+        typeof document !== "undefined" &&
+        document.body &&
+        createPortal(
+          <div
+            ref={fixedAnchorRef}
+            aria-hidden="true"
+            data-slot="sheet-fixed-anchor"
+            className="pointer-events-none fixed inset-x-0 bottom-0 h-0"
+          />,
+          document.body,
         )}
-      >
-        {!scrollHeader && header}
-        <div
-          ref={bodyRef}
-          data-slot="sheet-body"
-          onFocusCapture={() => scheduleReveal()}
-          onTransitionEnd={() => {
-            if (open && !sideways && hasFocusedDescendant()) {
-              scheduleReveal();
+      <Sheet open={open} onOpenChange={onOpenChange}>
+        <SheetContent
+          side={sideways ? "right" : "bottom"}
+          style={sideways ? undefined : sheetViewportStyle(inset, lift, maxHeight)}
+          onOpenAutoFocus={(event) => {
+            if (!sideways) {
+              event.preventDefault();
+              titleRef.current?.focus({ preventScroll: true });
             }
           }}
           className={cn(
-            "min-h-0 flex-1 [scroll-padding-bottom:calc(1rem+env(safe-area-inset-bottom,0px))] overflow-x-hidden overflow-y-auto overscroll-contain",
-            scrollHeader && "space-y-4",
-            bodyClassName,
+            "after:bg-popover max-w-full min-w-0 touch-pan-y gap-0 after:pointer-events-none after:absolute after:inset-x-0 after:top-full after:h-[var(--sheet-occlusion,0px)] after:content-['']",
+            // A bottom sheet stops short of the top edge so the screen behind it
+            // stays visible — you are editing a row, not leaving the ledger.
+            "data-[side=bottom]:max-h-[min(88svh,calc(100svh_-_var(--kb,0px)),var(--sheet-max-h,100svh))] data-[side=bottom]:rounded-t-2xl",
+            "sm:max-w-md",
+            className,
           )}
         >
-          {scrollHeader && header}
-          {children}
-        </div>
-      </SheetContent>
-    </Sheet>
+          {!scrollHeader && header}
+          <div
+            ref={bodyRef}
+            data-slot="sheet-body"
+            onFocusCapture={() => scheduleReveal()}
+            onTransitionEnd={() => {
+              if (open && !sideways && hasFocusedDescendant()) {
+                scheduleReveal();
+              }
+            }}
+            className={cn(
+              "min-h-0 flex-1 [scroll-padding-bottom:calc(1rem+env(safe-area-inset-bottom,0px))] overflow-x-hidden overflow-y-auto overscroll-contain",
+              scrollHeader && "space-y-4",
+              bodyClassName,
+            )}
+          >
+            {scrollHeader && header}
+            {children}
+          </div>
+        </SheetContent>
+      </Sheet>
+    </>
   );
 }

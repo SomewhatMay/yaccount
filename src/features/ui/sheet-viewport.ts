@@ -38,6 +38,49 @@ export function viewportTop(viewport: VisualViewport): number {
   return viewport.offsetTop;
 }
 
+export function fixedBottomHeight(
+  probe: { getBoundingClientRect(): { bottom: number } } | null,
+  fallback = 0,
+): number {
+  const bottom = probe?.getBoundingClientRect().bottom ?? 0;
+  if (bottom > 0) return bottom;
+  const docHeight =
+    typeof document !== "undefined" ? (document.documentElement?.clientHeight ?? 0) : 0;
+  return docHeight > 0 ? docHeight : fallback;
+}
+
+export interface SheetGeometryInput {
+  baseline: number;
+  visualHeight: number;
+  viewportTop: number;
+  baselineLayout: number;
+  layoutHeight: number;
+}
+
+export interface SheetGeometry {
+  inset: number;
+  lift: number;
+  maxHeight: number | null;
+}
+
+export function resolvedSheetGeometry({
+  baseline,
+  visualHeight,
+  viewportTop: vpTop,
+  baselineLayout,
+  layoutHeight,
+}: SheetGeometryInput): SheetGeometry {
+  const rawInset = keyboardInset(baseline, visualHeight);
+  const layoutShrink = Math.max(0, Math.round(baselineLayout - layoutHeight));
+  const inset = Math.max(0, rawInset - layoutShrink);
+  const lift = Math.max(0, Math.round(inset - vpTop));
+  const maxHeight =
+    rawInset > 0 && layoutShrink > 0
+      ? Math.min(Math.round(baseline * 0.88), Math.round(visualHeight))
+      : null;
+  return { inset, lift, maxHeight };
+}
+
 export function nextBaseline(prev: number, height: number): number {
   return Math.max(prev, height);
 }
@@ -58,9 +101,20 @@ export function sheetKeyboardStyle(
 export function sheetViewportStyle(
   inset: number,
   lift: number,
-): ReturnType<typeof sheetKeyboardStyle> & { "--sheet-occlusion": string } {
-  return {
+  maxHeight?: number | null,
+): ReturnType<typeof sheetKeyboardStyle> & {
+  "--sheet-occlusion": string;
+  "--sheet-max-h"?: string;
+} {
+  const style: ReturnType<typeof sheetKeyboardStyle> & {
+    "--sheet-occlusion": string;
+    "--sheet-max-h"?: string;
+  } = {
     ...sheetKeyboardStyle(inset, lift),
     "--sheet-occlusion": `${lift}px`,
   };
+  if (maxHeight !== null && maxHeight !== undefined) {
+    style["--sheet-max-h"] = `${maxHeight}px`;
+  }
+  return style;
 }
