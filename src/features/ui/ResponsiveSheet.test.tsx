@@ -361,7 +361,7 @@ describe("ResponsiveSheet focus positioning", () => {
     expect(body.scrollTop).toBe(0);
   });
 
-  it("sets zero lift and occlusion with explicit maxHeight under resizes-content", () => {
+  it("paints below the resized fixed edge without lifting the sheet under resizes-content", () => {
     const visualListeners = new Map<string, Set<() => void>>();
     const windowListeners = new Map<string, Set<() => void>>();
     const fakeVisual = {
@@ -412,7 +412,7 @@ describe("ResponsiveSheet focus positioning", () => {
     expect(sheetContent?.props.style).toEqual({
       translate: "0 -0px",
       "--kb": "0px",
-      "--sheet-occlusion": "0px",
+      "--sheet-occlusion": "310px",
       "--sheet-max-h": "440px",
     });
   });

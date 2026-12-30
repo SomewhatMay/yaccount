@@ -21,21 +21,26 @@ import {
   type SheetGeometry,
 } from "@/features/ui/sheet-viewport";
 
+const CLOSED_GEOMETRY: SheetGeometry = {
+  inset: 0,
+  lift: 0,
+  occlusion: 0,
+  maxHeight: null,
+};
+
 function useKeyboardInset(
   active: boolean,
   fixedAnchorRef: React.RefObject<HTMLDivElement | null>,
 ): SheetGeometry {
   const [state, setState] = useState<SheetGeometry & { active: boolean }>({
     active,
-    inset: 0,
-    lift: 0,
-    maxHeight: null,
+    ...CLOSED_GEOMETRY,
   });
   const baselineVisual = useRef(0);
   const baselineLayout = useRef(0);
 
   if (state.active !== active) {
-    setState({ active, inset: 0, lift: 0, maxHeight: null });
+    setState({ active, ...CLOSED_GEOMETRY });
   }
 
   useEffect(() => {
@@ -71,6 +76,7 @@ function useKeyboardInset(
           prev.active &&
           prev.inset === next.inset &&
           prev.lift === next.lift &&
+          prev.occlusion === next.occlusion &&
           prev.maxHeight === next.maxHeight
             ? prev
             : { active: true, ...next },
@@ -90,7 +96,7 @@ function useKeyboardInset(
     };
   }, [active, fixedAnchorRef]);
 
-  return active && state.active ? state : { inset: 0, lift: 0, maxHeight: null };
+  return active && state.active ? state : CLOSED_GEOMETRY;
 }
 
 /**
@@ -121,7 +127,8 @@ export function ResponsiveSheet({
   // Prerender assumes the wider layout; the client corrects it on hydration.
   const sideways = useMediaQuery(SM_UP, true);
   const fixedAnchorRef = useRef<HTMLDivElement>(null);
-  const { inset, lift, maxHeight } = useKeyboardInset(open && !sideways, fixedAnchorRef);
+  const geometry = useKeyboardInset(open && !sideways, fixedAnchorRef);
+  const { inset, lift, maxHeight } = geometry;
   const titleRef = useRef<HTMLHeadingElement>(null);
   const bodyRef = useRef<HTMLDivElement>(null);
   const revealFrameRef = useRef(0);
@@ -210,7 +217,7 @@ export function ResponsiveSheet({
       <Sheet open={open} onOpenChange={onOpenChange}>
         <SheetContent
           side={sideways ? "right" : "bottom"}
-          style={sideways ? undefined : sheetViewportStyle(inset, lift, maxHeight)}
+          style={sideways ? undefined : sheetViewportStyle(geometry)}
           onOpenAutoFocus={(event) => {
             if (!sideways) {
               event.preventDefault();

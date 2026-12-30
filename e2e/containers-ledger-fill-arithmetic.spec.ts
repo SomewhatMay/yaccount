@@ -332,7 +332,7 @@ test.describe("Containers, ledger category filter, fill button, and arithmetic",
     await expectInsideSheetBody(editNotes);
   });
 
-  test("E2E-6: resizes-content mobile keyboard does not double-lift, paint occlusion cover, or crush QuickAddSheet", async ({
+  test("E2E-6: resizes-content keeps QuickAddSheet controls reachable and paints below the sheet", async ({
     page,
   }) => {
     await page.setViewportSize({ width: 390, height: 844 });
@@ -357,13 +357,17 @@ test.describe("Containers, ledger category filter, fill button, and arithmetic",
           kb: node.style.getPropertyValue("--kb"),
           maxH: node.style.getPropertyValue("--sheet-max-h"),
           occlusion: getComputedStyle(node, "::after").height,
+          matchesSheetSurface:
+            getComputedStyle(node, "::after").backgroundColor ===
+            getComputedStyle(node).backgroundColor,
           translate: node.style.translate,
         })),
       )
       .toEqual({
         kb: "0px",
         maxH: "440px",
-        occlusion: "0px",
+        occlusion: "404px",
+        matchesSheetSurface: true,
         translate: expect.stringMatching(/^0px(\s+0px)?$/),
       });
 
@@ -392,5 +396,10 @@ test.describe("Containers, ledger category filter, fill button, and arithmetic",
     expect(submitBox!.y + submitBox!.height).toBeLessThanOrEqual(
       bodyBox!.y + bodyBox!.height + 2,
     );
+
+    await page.setViewportSize({ width: 390, height: 844 });
+    await expect
+      .poll(() => sheet.evaluate((node) => getComputedStyle(node, "::after").height))
+      .toBe("0px");
   });
 });
