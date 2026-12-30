@@ -155,7 +155,7 @@ export function AmountInput({
   );
 
   return (
-    <div className={cn("min-w-0", wrapperClassName)}>
+    <div data-focus-reveal-group="" className={cn("min-w-0", wrapperClassName)}>
       {prefix ? (
         <div className={cn("flex items-center", inputRowClassName)}>
           {prefix}
@@ -165,63 +165,58 @@ export function AmountInput({
         inputEl
       )}
 
-      {previewCents !== null && (
-        <p
-          data-testid="amount-preview"
-          className={cn(
-            "text-muted-foreground tnum mt-1 font-mono text-xs",
-            align === "center" && "text-center",
-            align === "right" && "text-right",
-          )}
-        >
-          = {formatCents(previewCents)}
-        </p>
-      )}
+      {/* Keep preview and operator toolbar mounted and toggle via `hidden`
+          rather than unmounting on blur: removing DOM nodes inside a Radix
+          Dialog during `focusout` (while `document.activeElement` is briefly
+          `document.body`) triggers FocusScope's MutationObserver to pull focus
+          back to the dialog container, breaking Tab navigation. */}
+      <p
+        data-testid="amount-preview"
+        hidden={previewCents === null}
+        className={cn(
+          "text-muted-foreground tnum mt-1 font-mono text-xs",
+          previewCents === null && "hidden",
+          align === "center" && "text-center",
+          align === "right" && "text-right",
+        )}
+      >
+        {previewCents !== null ? `= ${formatCents(previewCents)}` : ""}
+      </p>
 
       <div
+        role="toolbar"
+        aria-label="Arithmetic operators"
+        hidden={!focused}
         className={cn(
-          "grid transition-[grid-template-rows,opacity] duration-[var(--dur-2)] ease-[var(--ease-register)] motion-reduce:transition-none",
-          focused
-            ? "grid-rows-[1fr] opacity-100"
-            : "pointer-events-none grid-rows-[0fr] opacity-0",
+          focused ? "flex" : "hidden",
+          "flex-wrap items-center gap-1 pt-1.5",
+          align === "center" && "justify-center",
+          align === "right" && "justify-end",
         )}
-        aria-hidden={!focused}
       >
-        <div className="overflow-hidden">
-          <div
-            role="toolbar"
-            aria-label="Arithmetic operators"
+        {OPERATORS.map((op) => (
+          <button
+            key={op.label}
+            type="button"
+            tabIndex={-1}
+            aria-label={op.ariaLabel}
+            onPointerDown={(e) => e.preventDefault()}
+            onMouseDown={(e) => e.preventDefault()}
+            onClick={() => {
+              if (op.insert === "=") {
+                commitExpression();
+              } else {
+                insertToken(op.insert);
+              }
+            }}
             className={cn(
-              "flex flex-wrap items-center gap-1 pt-1.5",
-              align === "center" && "justify-center",
-              align === "right" && "justify-end",
+              "border-input bg-surface-sunken/80 hover:bg-accent hover:text-foreground text-muted-foreground flex h-7 min-w-7 items-center justify-center rounded-md border px-1.5 font-mono text-xs font-medium transition-colors duration-[var(--dur-1)] select-none",
+              op.insert === "=" && "text-primary border-primary/40",
             )}
           >
-            {OPERATORS.map((op) => (
-              <button
-                key={op.label}
-                type="button"
-                tabIndex={focused ? 0 : -1}
-                aria-label={op.ariaLabel}
-                onPointerDown={(e) => e.preventDefault()}
-                onMouseDown={(e) => e.preventDefault()}
-                onClick={() => {
-                  if (op.insert === "=") {
-                    commitExpression();
-                  } else {
-                    insertToken(op.insert);
-                  }
-                }}
-                className={cn(
-                  "border-input bg-surface-sunken/80 hover:bg-accent hover:text-foreground text-muted-foreground flex h-7 min-w-7 items-center justify-center rounded-md border px-1.5 font-mono text-xs font-medium transition-colors duration-[var(--dur-1)] select-none",
-                  op.insert === "=" && "text-primary border-primary/40",
-                )}
-              >
-                {op.label}
-              </button>
-            ))}
-          </div>
-        </div>
+            {op.label}
+          </button>
+        ))}
       </div>
     </div>
   );
