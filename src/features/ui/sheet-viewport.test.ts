@@ -60,7 +60,9 @@ describe("iOS bottom-sheet keyboard inset", () => {
   });
 
   it("extends the sheet surface through the recorded Safari obstruction", () => {
-    expect(sheetViewportStyle(264, 67)).toEqual({
+    expect(
+      sheetViewportStyle({ inset: 264, lift: 67, occlusion: 67, maxHeight: null }),
+    ).toEqual({
       translate: "0 -67px",
       "--kb": "264px",
       "--sheet-occlusion": "67px",
@@ -87,6 +89,7 @@ describe("iOS bottom-sheet keyboard inset", () => {
     ).toEqual({
       inset: 0,
       lift: 0,
+      occlusion: 310,
       maxHeight: 440,
     });
   });
@@ -103,6 +106,7 @@ describe("iOS bottom-sheet keyboard inset", () => {
     ).toEqual({
       inset: 100,
       lift: 100,
+      occlusion: 300,
       maxHeight: 450,
     });
   });
@@ -119,6 +123,7 @@ describe("iOS bottom-sheet keyboard inset", () => {
     ).toEqual({
       inset: 264,
       lift: 67,
+      occlusion: 67,
       maxHeight: null,
     });
   });
@@ -135,19 +140,38 @@ describe("iOS bottom-sheet keyboard inset", () => {
     ).toEqual({
       inset: 312,
       lift: 312,
+      occlusion: 312,
       maxHeight: null,
     });
   });
 
+  it("does not paint below the sheet for a small viewport resize without a keyboard", () => {
+    const geometry = resolvedSheetGeometry({
+      baseline: 750,
+      visualHeight: 720,
+      viewportTop: 0,
+      baselineLayout: 750,
+      layoutHeight: 720,
+    });
+    expect(geometry).toEqual({ inset: 0, lift: 0, occlusion: 0, maxHeight: null });
+  });
+
   it("emits --sheet-max-h only when maxHeight is provided", () => {
-    expect(sheetViewportStyle(0, 0, 440)).toEqual({
+    expect(
+      sheetViewportStyle({ inset: 0, lift: 0, occlusion: 310, maxHeight: 440 }),
+    ).toEqual({
       translate: "0 -0px",
       "--kb": "0px",
-      "--sheet-occlusion": "0px",
+      "--sheet-occlusion": "310px",
       "--sheet-max-h": "440px",
     });
 
-    const withoutMax = sheetViewportStyle(264, 67, null);
+    const withoutMax = sheetViewportStyle({
+      inset: 264,
+      lift: 67,
+      occlusion: 67,
+      maxHeight: null,
+    });
     expect(withoutMax).toEqual({
       translate: "0 -67px",
       "--kb": "264px",

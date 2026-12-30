@@ -60,6 +60,7 @@ export interface SheetGeometryInput {
 export interface SheetGeometry {
   inset: number;
   lift: number;
+  occlusion: number;
   maxHeight: number | null;
 }
 
@@ -78,7 +79,10 @@ export function resolvedSheetGeometry({
     rawInset > 0 && layoutShrink > 0
       ? Math.min(Math.round(baseline * 0.88), Math.round(visualHeight))
       : null;
-  return { inset, lift, maxHeight };
+  // Safari can show the page through its keyboard chrome below the resized
+  // fixed edge. Paint through that gap without moving or shrinking the sheet.
+  const occlusion = lift + (rawInset > 0 ? layoutShrink : 0);
+  return { inset, lift, occlusion, maxHeight };
 }
 
 export function nextBaseline(prev: number, height: number): number {
@@ -98,11 +102,12 @@ export function sheetKeyboardStyle(
   };
 }
 
-export function sheetViewportStyle(
-  inset: number,
-  lift: number,
-  maxHeight?: number | null,
-): ReturnType<typeof sheetKeyboardStyle> & {
+export function sheetViewportStyle({
+  inset,
+  lift,
+  occlusion,
+  maxHeight,
+}: SheetGeometry): ReturnType<typeof sheetKeyboardStyle> & {
   "--sheet-occlusion": string;
   "--sheet-max-h"?: string;
 } {
@@ -111,9 +116,9 @@ export function sheetViewportStyle(
     "--sheet-max-h"?: string;
   } = {
     ...sheetKeyboardStyle(inset, lift),
-    "--sheet-occlusion": `${lift}px`,
+    "--sheet-occlusion": `${occlusion}px`,
   };
-  if (maxHeight !== null && maxHeight !== undefined) {
+  if (maxHeight !== null) {
     style["--sheet-max-h"] = `${maxHeight}px`;
   }
   return style;
