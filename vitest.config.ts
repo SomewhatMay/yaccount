@@ -7,7 +7,11 @@ export default defineConfig({
   test: {
     environment: "node",
     globals: true,
-    include: ["src/**/*.{test,spec}.{ts,tsx}", "tests/**/*.{test,spec}.{ts,tsx}"],
+    include: [
+      "src/**/*.{test,spec}.{ts,tsx}",
+      "tests/**/*.{test,spec}.{ts,tsx}",
+      "worker/src/**/*.{test,spec}.ts",
+    ],
     // Data-layer tests (M1+) run against fake-indexeddb; import it per-suite
     // where needed rather than globally so pure-core tests stay dependency-free.
   },

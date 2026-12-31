@@ -1,0 +1,17 @@
+name = "yaccount-auth-bridge"
+main = "src/index.ts"
+compatibility_date = "2026-01-01"
+
+# Create with: npx wrangler kv namespace create AUTH_KV
+[[kv_namespaces]]
+binding = "AUTH_KV"
+id = "REPLACE_WITH_KV_NAMESPACE_ID"
+
+# Cloudflare Workers native Rate Limiting binding ($0 free tier)
+[[ratelimits]]
+name = "RATE_LIMITER"
+namespace_id = "1001"
+simple = { limit = 60, period = 60 }
+
+[vars]
+ALLOWED_ORIGINS = "https://somewhatmay.github.io,http://localhost:3000,http://127.0.0.1:3100"
