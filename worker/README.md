@@ -50,7 +50,7 @@ Prerequisites: Node.js 20+ and a free Cloudflare account (`npx wrangler login`).
    npx wrangler secret put ENCRYPTION_KEY
    ```
 
-4. **Check `ALLOWED_ORIGINS`** in `worker/wrangler.toml` (defaults to `https://somewhatmay.github.io,http://localhost:3000,http://127.0.0.1:3100`) and deploy:
+4. **Check `ALLOWED_ORIGINS` (and optional `DEFAULT_TIMEZONE`)** in `worker/wrangler.toml` (`ALLOWED_ORIGINS` includes the official hosted PWA origin `https://somewhatmay.github.io` — replace it if self-hosting a fork; leaving it unset fails closed; set `DEFAULT_TIMEZONE` to your IANA timezone such as `America/Toronto` if you don't pass `tz` from your Shortcut, otherwise it defaults to `UTC`) and deploy:
    ```bash
    npx wrangler deploy
    ```
@@ -92,6 +92,7 @@ Create a new Shortcut in the iOS **Shortcuts** app (e.g. **"Log Expense"**) with
      - `vendor`: `Vendor` (Text)
      - `category_id`: `CategoryId` (Text — omit or leave blank to send to **Inbox** as Uncategorized)
      - `container_id`: `ContainerId` (Text — defaults to `general`)
+     - `tz`: Optional IANA timezone string (e.g. `America/Toronto`) used to derive `date` when `date` is omitted; falls back to the Worker's `DEFAULT_TIMEZONE` env var, or `UTC` if unset.
 6. **Show Notification**:
    - **Get Dictionary Value** `message` from step 5 (e.g. `Logged -$12.50 at Blue Bottle (Coffee · Visa)`).
 

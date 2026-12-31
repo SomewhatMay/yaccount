@@ -50,7 +50,7 @@ export interface HandlerDeps {
 }
 
 function allowedOrigins(env: Env): Set<string> {
-  const raw = env.ALLOWED_ORIGINS ?? "https://somewhatmay.github.io";
+  const raw = env.ALLOWED_ORIGINS ?? "";
   return new Set(
     raw
       .split(",")
@@ -174,14 +174,18 @@ async function refreshGoogleAccessToken(
   return { access_token: data.access_token, expires_in: data.expires_in };
 }
 
-function defaultReturnPath(origin: string): string {
-  return origin === "https://somewhatmay.github.io" ? "/yaccount/" : "/";
+function isSafeReturnPath(value: string): boolean {
+  return value.startsWith("/") && !value.startsWith("//") && !value.includes("://");
 }
 
-function sanitizeReturnPath(raw: string | null, origin: string): string {
-  if (!raw) return defaultReturnPath(origin);
-  if (!raw.startsWith("/") || raw.startsWith("//") || raw.includes("://")) {
-    return defaultReturnPath(origin);
+function defaultReturnPath(env: Env): string {
+  const configured = env.DEFAULT_RETURN_PATH?.trim();
+  return configured && isSafeReturnPath(configured) ? configured : "/";
+}
+
+function sanitizeReturnPath(raw: string | null, env: Env): string {
+  if (!raw || !isSafeReturnPath(raw)) {
+    return defaultReturnPath(env);
   }
   return raw;
 }
@@ -221,7 +225,7 @@ export async function handleRequest(
     if (!allowedOrigins(env).has(origin)) {
       return silent404(request, env);
     }
-    const returnPath = sanitizeReturnPath(url.searchParams.get("return_path"), origin);
+    const returnPath = sanitizeReturnPath(url.searchParams.get("return_path"), env);
     const state = randomTokenHex(24);
     const stateRecord: OAuthStateRecord = { origin, returnPath };
     await env.AUTH_KV.put(`oauth:state:${state}`, JSON.stringify(stateRecord), {
@@ -416,7 +420,7 @@ export async function handleRequest(
       }
     }
 
-    const built = validateAndBuildExpenseOp(body.data, meta, now());
+    const built = validateAndBuildExpenseOp(body.data, meta, now(), env.DEFAULT_TIMEZONE);
     if (!built.ok) {
       return jsonResponse({ error: built.error }, 400, request, env);
     }

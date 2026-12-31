@@ -126,7 +126,7 @@ describe("worker/index HTTP routes & security", () => {
     // 1. Login redirects to Google with CSRF state
     const loginRes = await handleRequest(
       new Request(
-        "https://worker.test/auth/login?origin=https%3A%2F%2Fsomewhatmay.github.io",
+        "https://worker.test/auth/login?origin=https%3A%2F%2Fsomewhatmay.github.io&return_path=%2Fyaccount%2F",
       ),
       env,
       { fetch: mockFetch },
@@ -439,5 +439,88 @@ describe("worker/index HTTP routes & security", () => {
     expect(expenseJson.message).toContain("Blue Bottle");
     expect(writtenDriveBody).toContain("ledger_shortcut.json");
     expect(writtenDriveBody).toContain('"type":"transaction.create"');
+  });
+
+  it("fails closed when ALLOWED_ORIGINS is unset", async () => {
+    const env = makeEnv({ ALLOWED_ORIGINS: undefined });
+
+    const loginRes = await handleRequest(
+      new Request(
+        "https://worker.test/auth/login?origin=https%3A%2F%2Fsomewhatmay.github.io",
+      ),
+      env,
+    );
+    expect(loginRes.status).toBe(404);
+    expect(await loginRes.text()).toBe("");
+
+    const preflightRes = await handleRequest(
+      new Request("https://worker.test/auth/token", {
+        method: "OPTIONS",
+        headers: { Origin: "https://somewhatmay.github.io" },
+      }),
+      env,
+    );
+    expect(preflightRes.status).toBe(403);
+    expect(preflightRes.headers.get("Access-Control-Allow-Origin")).toBeNull();
+  });
+
+  it("defaults OAuth return_path to '/' unless DEFAULT_RETURN_PATH is configured", async () => {
+    const mockFetch: typeof fetch = async (input) => {
+      if (String(input) === "https://oauth2.googleapis.com/token") {
+        return new Response(
+          JSON.stringify({
+            access_token: "ya29.fresh",
+            expires_in: 3600,
+            refresh_token: "1//0g-refresh",
+          }),
+          { status: 200 },
+        );
+      }
+      return new Response("unexpected", { status: 500 });
+    };
+
+    // Unset DEFAULT_RETURN_PATH -> "/" even for https://somewhatmay.github.io
+    const envDefault = makeEnv();
+    const loginDefault = await handleRequest(
+      new Request(
+        "https://worker.test/auth/login?origin=https%3A%2F%2Fsomewhatmay.github.io",
+      ),
+      envDefault,
+      { fetch: mockFetch },
+    );
+    const stateDefault = new URL(loginDefault.headers.get("Location")!).searchParams.get(
+      "state",
+    )!;
+    const cbDefault = await handleRequest(
+      new Request(`https://worker.test/auth/callback?code=c1&state=${stateDefault}`),
+      envDefault,
+      { fetch: mockFetch },
+    );
+    expect(cbDefault.status).toBe(302);
+    expect(cbDefault.headers.get("Location")).toMatch(
+      /^https:\/\/somewhatmay\.github\.io\/#device_token=[0-9a-f]{64}$/,
+    );
+
+    // Configured DEFAULT_RETURN_PATH -> uses env.DEFAULT_RETURN_PATH
+    const envCustom = makeEnv({ DEFAULT_RETURN_PATH: "/yaccount/" });
+    const loginCustom = await handleRequest(
+      new Request(
+        "https://worker.test/auth/login?origin=https%3A%2F%2Fsomewhatmay.github.io",
+      ),
+      envCustom,
+      { fetch: mockFetch },
+    );
+    const stateCustom = new URL(loginCustom.headers.get("Location")!).searchParams.get(
+      "state",
+    )!;
+    const cbCustom = await handleRequest(
+      new Request(`https://worker.test/auth/callback?code=c2&state=${stateCustom}`),
+      envCustom,
+      { fetch: mockFetch },
+    );
+    expect(cbCustom.status).toBe(302);
+    expect(cbCustom.headers.get("Location")).toMatch(
+      /^https:\/\/somewhatmay\.github\.io\/yaccount\/#device_token=[0-9a-f]{64}$/,
+    );
   });
 });

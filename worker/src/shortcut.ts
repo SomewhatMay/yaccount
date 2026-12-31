@@ -4,7 +4,7 @@
  */
 
 export const MAX_BODY_BYTES = 16 * 1024;
-export const DEFAULT_TIMEZONE = "America/Toronto";
+export const DEFAULT_TIMEZONE = "UTC";
 
 export interface ShortcutOption {
   id: string;
@@ -219,6 +219,7 @@ export function validateAndBuildExpenseOp(
   raw: unknown,
   meta: ShortcutMeta | null,
   now: Date = new Date(),
+  defaultTimezone: string = DEFAULT_TIMEZONE,
 ): { ok: true; op: ShortcutOp; message: string } | { ok: false; error: string } {
   if (!isPlainObject(raw)) {
     return { ok: false, error: "Payload must be a JSON object" };
@@ -248,9 +249,13 @@ export function validateAndBuildExpenseOp(
   }
   const vendor = raw.vendor.trim();
 
+  const fallbackTz =
+    typeof defaultTimezone === "string" && defaultTimezone.trim().length > 0
+      ? defaultTimezone.trim()
+      : DEFAULT_TIMEZONE;
   const tz =
     raw.tz === undefined || raw.tz === null || raw.tz === ""
-      ? DEFAULT_TIMEZONE
+      ? fallbackTz
       : typeof raw.tz === "string"
         ? raw.tz.trim()
         : null;

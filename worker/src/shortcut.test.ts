@@ -137,8 +137,8 @@ describe("worker/shortcut expense validation and op building", () => {
     expect(() => TransactionSchema.parse(res.op.payload.row)).not.toThrow();
   });
 
-  it("defaults tz to America/Toronto, container_id to general, and uncategorized to pending Inbox", () => {
-    // 2026-07-16T02:30:00Z is 2026-07-15 22:30 in America/Toronto (EDT = UTC-4).
+  it("defaults tz to UTC, container_id to general, and uncategorized to pending Inbox", () => {
+    // 2026-07-16T02:30:00Z is 2026-07-16 in UTC.
     const now = new Date("2026-07-16T02:30:00.000Z");
     const res = validateAndBuildExpenseOp(
       {
@@ -152,13 +152,52 @@ describe("worker/shortcut expense validation and op building", () => {
     if (!res.ok) return;
 
     expect(res.op.payload.row.amount).toBe(-1251); // rounded half-up to negative cents
-    expect(res.op.payload.row.date).toBe("2026-07-15");
+    expect(res.op.payload.row.date).toBe("2026-07-16");
     expect(res.op.payload.row.yearMonth).toBe("2026-07");
     expect(res.op.payload.row.container_id).toBe("general");
     expect(res.op.payload.row.category_id).toBeNull();
     expect(res.op.payload.row.inbox_status).toBe("pending");
     expect(res.message).toContain("to Inbox");
     expect(() => TransactionSchema.parse(res.op.payload.row)).not.toThrow();
+  });
+
+  it("uses custom defaultTimezone when provided and allows per-request tz override", () => {
+    // 2026-07-16T02:30:00Z is 2026-07-15 22:30 in America/Toronto (EDT = UTC-4)
+    // and 2026-07-16 11:30 in Asia/Tokyo (JST = UTC+9).
+    const now = new Date("2026-07-16T02:30:00.000Z");
+
+    const toronto = validateAndBuildExpenseOp(
+      { amount: 5, vendor: "Late Night Snack" },
+      sampleMeta,
+      now,
+      "America/Toronto",
+    );
+    expect(toronto.ok).toBe(true);
+    if (toronto.ok) {
+      expect(toronto.op.payload.row.date).toBe("2026-07-15");
+    }
+
+    const override = validateAndBuildExpenseOp(
+      { amount: 5, vendor: "Morning Coffee", tz: "Asia/Tokyo" },
+      sampleMeta,
+      now,
+      "America/Toronto",
+    );
+    expect(override.ok).toBe(true);
+    if (override.ok) {
+      expect(override.op.payload.row.date).toBe("2026-07-16");
+    }
+
+    const fallbackToUtc = validateAndBuildExpenseOp(
+      { amount: 5, vendor: "UTC Fallback" },
+      sampleMeta,
+      now,
+      undefined,
+    );
+    expect(fallbackToUtc.ok).toBe(true);
+    if (fallbackToUtc.ok) {
+      expect(fallbackToUtc.op.payload.row.date).toBe("2026-07-16");
+    }
   });
 
   it("rejects non-positive amounts, blank vendor, invalid calendar dates, and invalid tz", () => {

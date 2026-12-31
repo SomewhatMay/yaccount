@@ -23,7 +23,11 @@ export interface Env {
   GOOGLE_CLIENT_SECRET: string;
   /** Base64-encoded 32-byte (256-bit) AES-GCM key for encrypting Google refresh tokens. */
   ENCRYPTION_KEY: string;
-  /** Comma-separated allowed browser origins (e.g. "https://somewhatmay.github.io,http://localhost:3000"). */
+  /** Comma-separated allowed browser origins (e.g. "https://somewhatmay.github.io,http://localhost:3000"). Unset fails closed. */
   ALLOWED_ORIGINS?: string;
+  /** Optional fallback return path for OAuth callbacks when `return_path` is omitted (defaults to "/"). */
+  DEFAULT_RETURN_PATH?: string;
+  /** Optional default IANA timezone for shortcut expenses when `tz` is omitted (defaults to "UTC"). */
+  DEFAULT_TIMEZONE?: string;
   RATE_LIMITER?: RateLimitBinding;
 }
