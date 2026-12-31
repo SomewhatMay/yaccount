@@ -25,7 +25,11 @@ import {
 } from "@/features/store";
 import { unvoidTransaction, voidTransaction } from "@/core/commands";
 import { splitIncome, usablePreset } from "@/core/engine/distribution";
-import { approvalOps } from "@/features/inbox/approve";
+import {
+  approvalOps,
+  inboxCategoryLabel,
+  isUncategorizedNonTransfer,
+} from "@/features/inbox/approve";
 import { linesFromSplit, type SplitLine } from "@/features/distribution/lines";
 import { SplitInfo } from "@/features/distribution/SplitBreakdown";
 import { isTransfer } from "@/core/engine/balances";
@@ -100,6 +104,7 @@ export function InboxView() {
   const flashRow = useSetAtom(flashRowAtom);
 
   const [editing, setEditing] = useState<Transaction | null>(null);
+  const [approveAfterEdit, setApproveAfterEdit] = useState(false);
   const [selected, setSelected] = useState<Set<string>>(new Set());
 
   // Sort is remembered; the filters are deliberately not (§12.4 M11).
@@ -122,10 +127,14 @@ export function InboxView() {
     [rankedContainers, goals],
   );
 
-  const nameOf = useMemo(() => {
-    const m = new Map(categories.map((c) => [c.id, c.name]));
-    return (id: string | null) => (id ? (m.get(id) ?? "Unknown") : "Transfer");
-  }, [categories]);
+  const categoryNames = useMemo(
+    () => new Map(categories.map((c) => [c.id, c.name])),
+    [categories],
+  );
+  const nameOf = useMemo(
+    () => (t: Transaction) => inboxCategoryLabel(t, categoryNames),
+    [categoryNames],
+  );
   const glyphOf = useMemo(() => {
     const m = new Map(categories.map((c) => [c.id, c]));
     return (id: string | null): { color: string | undefined; icon: string | null } => {
@@ -145,7 +154,7 @@ export function InboxView() {
   // view that has the names hands them over.
   const labelOf = useMemo(
     () => (t: Transaction) =>
-      `${nameOf(t.category_id)} ${containerNameOf(t.container_id)} ${containerNameOf(t.to_container_id)}`,
+      `${nameOf(t)} ${containerNameOf(t.container_id)} ${containerNameOf(t.to_container_id)}`,
     [nameOf, containerNameOf],
   );
 
@@ -189,14 +198,28 @@ export function InboxView() {
 
   // One batch for the whole approval: every row, plus the pieces of any income
   // that splits (plans/income-distribution.md) — never half an approval.
+  // Uncategorized non-transfers cannot be approved directly; open the editor
+  // so the user assigns a category instead of silently dropping them from reports.
   async function approve(ids: string[]) {
     const byId = new Map(pending.map((t) => [t.id, t]));
-    const ops = ids.flatMap((id) => {
+    const readyRows: Transaction[] = [];
+    let firstUncategorized: Transaction | null = null;
+    for (const id of ids) {
       const row = byId.get(id);
-      return row ? approvalOps(row, presets, containers) : [];
-    });
+      if (!row) continue;
+      if (isUncategorizedNonTransfer(row)) {
+        if (!firstUncategorized) firstUncategorized = row;
+      } else {
+        readyRows.push(row);
+      }
+    }
+    const ops = readyRows.flatMap((row) => approvalOps(row, presets, containers));
     if (ops.length > 0) await dispatchMany(ops);
     setSelected(new Set());
+    if (firstUncategorized) {
+      setApproveAfterEdit(true);
+      setEditing(firstUncategorized);
+    }
   }
 
   // Dismiss one or many pending rows (each a void, undoable). Undo un-dismisses
@@ -388,13 +411,16 @@ export function InboxView() {
                 checked={liveSelection.has(t.id)}
                 onCheck={() => toggle(t.id)}
                 glyph={glyphOf(t.category_id)}
-                categoryName={nameOf(t.category_id)}
+                categoryName={nameOf(t)}
                 containerName={containerNameOf(t.container_id)}
                 toContainerName={containerNameOf(t.to_container_id)}
                 divider={i > 0}
                 distribution={distributionFor(t, presets, containers)}
                 onApprove={() => approve([t.id])}
-                onEdit={() => setEditing(t)}
+                onEdit={() => {
+                  setApproveAfterEdit(false);
+                  setEditing(t);
+                }}
                 onDismiss={() => dismiss(t)}
               />
             ))}
@@ -407,12 +433,25 @@ export function InboxView() {
         categories={categories}
         containers={containers}
         transactions={transactions}
-        onOpenChange={(open) => !open && setEditing(null)}
+        onOpenChange={(open) => {
+          if (!open) {
+            setEditing(null);
+            setApproveAfterEdit(false);
+          }
+        }}
         presets={presets}
         onSave={async (ops) => {
-          await dispatchMany(ops);
-          setEditing(null);
           const [first] = ops;
+          const shouldApprove =
+            approveAfterEdit &&
+            first?.type === "transaction.update" &&
+            !isUncategorizedNonTransfer(first.payload.row);
+          const finalOps = shouldApprove
+            ? [...ops, ...approvalOps(first.payload.row, presets, containers)]
+            : ops;
+          await dispatchMany(finalOps);
+          setEditing(null);
+          setApproveAfterEdit(false);
           if (first?.type === "transaction.update")
             flashRow({ id: first.payload.row.id });
         }}

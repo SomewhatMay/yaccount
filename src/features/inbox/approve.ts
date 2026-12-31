@@ -14,6 +14,29 @@ import {
 import type { Op } from "@/core/oplog";
 
 /**
+ * True when a pending row is an expense/income (not a transfer) with no
+ * category assigned yet — e.g. logged from the iOS Shortcut without picking a
+ * category. Such rows must be categorized before approval so they never
+ * silently drop out of category reports.
+ */
+export function isUncategorizedNonTransfer(row: Transaction): boolean {
+  return !isTransfer(row) && row.category_id === null;
+}
+
+/**
+ * Display label for a row's category slot in Inbox: real category name,
+ * "Transfer" for transfers, or "Uncategorized" for non-transfer rows missing a
+ * category.
+ */
+export function inboxCategoryLabel(
+  row: Transaction,
+  categoryNames: ReadonlyMap<string, string>,
+): string {
+  if (row.category_id) return categoryNames.get(row.category_id) ?? "Unknown";
+  return isTransfer(row) ? "Transfer" : "Uncategorized";
+}
+
+/**
  * Approving one Inbox row (plans/income-distribution.md). An income occurrence
  * that carries a preset is split NOW, at the amount being approved. If the
  * preset can't split any more (archived, its rest container archived) or the
