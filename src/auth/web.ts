@@ -17,6 +17,7 @@ import {
   type TokenResponse,
   type TokenStore,
 } from "./AuthProvider";
+import { createWorkerAuthProvider, getWorkerUrl } from "./worker";
 
 /** The only scope yaccount needs — non-sensitive, basic verification (§3.2). */
 export const DRIVE_APPDATA_SCOPE = "https://www.googleapis.com/auth/drive.appdata";
@@ -157,14 +158,24 @@ let providerSingleton: AuthProvider | null = null;
 
 /**
  * The app-wide auth provider (a stateful, side-effectful handle — a module
- * singleton, like the repo, not an atom). Reads the public Web client ID baked
- * into the static export via `NEXT_PUBLIC_GOOGLE_WEB_CLIENT_ID`.
+ * singleton, like the repo, not an atom). Uses the Cloudflare Worker bridge
+ * when a Worker URL is configured (via Settings, test hook, or build env var),
+ * preserving the GIS token-client flow as fallback when unconfigured.
  */
 export function getAuthProvider(): AuthProvider {
   if (!providerSingleton) {
-    providerSingleton = createWebAuthProvider(
-      process.env.NEXT_PUBLIC_GOOGLE_WEB_CLIENT_ID ?? "",
-    );
+    const workerUrl = getWorkerUrl();
+    providerSingleton = workerUrl
+      ? createWorkerAuthProvider(workerUrl)
+      : createWebAuthProvider(process.env.NEXT_PUBLIC_GOOGLE_WEB_CLIENT_ID ?? "");
   }
   return providerSingleton;
+}
+
+/**
+ * Reset the cached auth provider singleton so switching between client-only GIS
+ * and a self-hosted Cloudflare Worker takes effect immediately without a reload.
+ */
+export function resetAuthProvider(): void {
+  providerSingleton = null;
 }

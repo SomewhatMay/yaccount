@@ -49,6 +49,7 @@ import {
   runAdmittedSync,
   SYNC_COMPLETED_META_KEY,
 } from "@/sync/admission";
+import { buildShortcutMeta, syncShortcutMetaIfChanged } from "@/sync/shortcut-meta";
 
 /**
  * Cross-component app state lives in Jotai atoms (boilerplate-free vs. context).
@@ -369,6 +370,24 @@ async function performSync(
     set(lastSyncedAtAtom, Date.now());
     set(lastSyncErrorAtom, null);
     set(syncStatusAtom, "synced");
+
+    // Best-effort, deduplicated sync of privacy-safe Shortcut metadata (zero balances/amounts/notes).
+    void (async () => {
+      const [cats, conts, gs, txns] = await Promise.all([
+        repo.getAll<Category>(STORE.categories),
+        repo.getAll<Container>(STORE.containers),
+        repo.getAll<Goal>(STORE.goals),
+        repo.getAll<Transaction>(STORE.transactions),
+      ]);
+      await syncShortcutMetaIfChanged(
+        buildShortcutMeta({
+          categories: cats,
+          containers: conts,
+          goals: gs,
+          transactions: txns,
+        }),
+      );
+    })();
     log.info("sync succeeded", {
       durationMs: Date.now() - (startedAt ?? Date.now()),
       pushed: syncResult.pushed,
@@ -500,6 +519,24 @@ async function installWorld(set: Setter, ops: Op[], kind: ResetKind): Promise<vo
     set(lastSyncedAtAtom, Date.now());
     set(lastSyncErrorAtom, null);
     set(syncStatusAtom, "synced");
+
+    // Best-effort, deduplicated sync of privacy-safe Shortcut metadata (zero balances/amounts/notes).
+    void (async () => {
+      const [cats, conts, gs, txns] = await Promise.all([
+        repo.getAll<Category>(STORE.categories),
+        repo.getAll<Container>(STORE.containers),
+        repo.getAll<Goal>(STORE.goals),
+        repo.getAll<Transaction>(STORE.transactions),
+      ]);
+      await syncShortcutMetaIfChanged(
+        buildShortcutMeta({
+          categories: cats,
+          containers: conts,
+          goals: gs,
+          transactions: txns,
+        }),
+      );
+    })();
   }
   set(backupsAtom, null); // the list just gained an entry — reload it on demand
   log.info("data replacement succeeded", {

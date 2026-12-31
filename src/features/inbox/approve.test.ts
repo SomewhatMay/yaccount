@@ -3,12 +3,14 @@ import {
   makeContainer,
   makeDistributionPreset,
   makeTransaction,
+  makeTransfer,
+  TransactionSchema,
   type Transaction,
 } from "@/core/model";
 import { replay, type Op } from "@/core/oplog";
 import { STORE } from "@/core/repo/db";
 import { containerBalance } from "@/core/engine/balances";
-import { approvalOps } from "./approve";
+import { approvalOps, inboxCategoryLabel, isUncategorizedNonTransfer } from "./approve";
 
 const containers = [
   makeContainer({ id: "general", name: "General" }),
@@ -80,5 +82,40 @@ describe("approvalOps", () => {
     const row = pending({ distribution_preset_id: null });
     const ops = approvalOps(row, [preset], containers);
     expect(ops.map((o) => o.type)).toEqual(["transaction.approve"]);
+  });
+});
+
+describe("uncategorized inbox safeguard", () => {
+  const names = new Map([["cat-coffee", "Coffee"]]);
+
+  it("labels pending non-transfer rows with null category_id as Uncategorized instead of Transfer", () => {
+    const uncategorized = TransactionSchema.parse({
+      ...pending({ amount: -1250, distribution_preset_id: null }),
+      category_id: null,
+    });
+    const transfer = makeTransfer({
+      id: "tr-1",
+      date: "2026-10-31",
+      amount: 5000,
+      container_id: "general",
+      to_container_id: "savings",
+      fromName: "General",
+      toName: "Savings",
+      inbox_status: "pending",
+    });
+    const categorized = pending({
+      amount: -500,
+      category_id: "cat-coffee",
+      distribution_preset_id: null,
+    });
+
+    expect(isUncategorizedNonTransfer(uncategorized)).toBe(true);
+    expect(inboxCategoryLabel(uncategorized, names)).toBe("Uncategorized");
+
+    expect(isUncategorizedNonTransfer(transfer)).toBe(false);
+    expect(inboxCategoryLabel(transfer, names)).toBe("Transfer");
+
+    expect(isUncategorizedNonTransfer(categorized)).toBe(false);
+    expect(inboxCategoryLabel(categorized, names)).toBe("Coffee");
   });
 });

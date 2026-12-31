@@ -1,0 +1,22 @@
+name = "yaccount-auth-bridge"
+main = "src/index.ts"
+compatibility_date = "2026-01-01"
+
+# Create with: npx wrangler kv namespace create AUTH_KV
+[[kv_namespaces]]
+binding = "AUTH_KV"
+id = "REPLACE_WITH_KV_NAMESPACE_ID"
+
+# Cloudflare Workers native Rate Limiting binding ($0 free tier)
+[[ratelimits]]
+name = "RATE_LIMITER"
+namespace_id = "1001"
+simple = { limit = 60, period = 60 }
+
+[vars]
+# https://somewhatmay.github.io is the official hosted Yaccount PWA origin.
+# Replace it with your own origin(s) if you are self-hosting a fork; leaving
+# ALLOWED_ORIGINS unset fails closed and rejects all browser origins.
+ALLOWED_ORIGINS = "https://somewhatmay.github.io,http://localhost:3000,http://127.0.0.1:3100"
+# Optional: default IANA timezone used when a Shortcut omits `tz` (defaults to "UTC").
+# DEFAULT_TIMEZONE = "America/Toronto"

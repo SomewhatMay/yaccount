@@ -4,6 +4,7 @@ import { useState } from "react";
 import { AppearancePanel } from "@/features/settings/AppearancePanel";
 import { DataPanel } from "@/features/settings/DataPanel";
 import { DiagnosticsPanel } from "@/features/settings/DiagnosticsPanel";
+import { ShortcutPanel } from "@/features/settings/ShortcutPanel";
 import { ErrorBoundary } from "@/features/ErrorBoundary";
 import { PageHeader } from "@/features/ui";
 import { Button } from "@/components/ui/button";
@@ -22,6 +23,10 @@ export function SettingsView() {
 
       <ErrorBoundary label="Appearance">
         <AppearancePanel />
+      </ErrorBoundary>
+
+      <ErrorBoundary label="iOS Shortcut Bridge">
+        <ShortcutPanel />
       </ErrorBoundary>
 
       <ErrorBoundary label="Data tools">
