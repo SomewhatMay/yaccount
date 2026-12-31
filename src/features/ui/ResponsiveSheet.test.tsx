@@ -94,6 +94,7 @@ class FakeHTMLElement {
 
 interface SheetElementProps {
   "data-slot"?: string;
+  "data-keyboard-open"?: string;
   side?: string;
   style?: Record<string, string>;
   ref?: { current: unknown };
@@ -214,7 +215,13 @@ describe("ResponsiveSheet focus positioning", () => {
 
     vi.stubGlobal("HTMLElement", FakeHTMLElement);
     vi.stubGlobal("window", { visualViewport: undefined });
-    vi.stubGlobal("document", { activeElement: null, body: { nodeType: 1 } });
+    vi.stubGlobal("document", {
+      activeElement: null,
+      body: { nodeType: 1 },
+      documentElement: { dataset: {} as Record<string, string | undefined> },
+      addEventListener: vi.fn(),
+      removeEventListener: vi.fn(),
+    });
     vi.stubGlobal(
       "requestAnimationFrame",
       vi.fn((cb: FrameRequestCallback) => {
@@ -270,6 +277,11 @@ describe("ResponsiveSheet focus positioning", () => {
       const cleanup = effect();
       if (typeof cleanup === "function") cleanups.push(cleanup);
     }
+  }
+
+  function flushCleanups() {
+    const pending = cleanups.splice(0, cleanups.length);
+    for (const cleanup of pending) cleanup();
   }
 
   it("reveals the full [data-focus-reveal-group] ancestor when focusing an input inside it", () => {
@@ -474,5 +486,141 @@ describe("ResponsiveSheet focus positioning", () => {
     expect(findByDataSlot(renderSheetTree(false), "sheet-fixed-anchor")).toBeNull();
     mockedSideways = true;
     expect(findByDataSlot(renderSheetTree(true), "sheet-fixed-anchor")).toBeNull();
+  });
+
+  it("toggles documentElement.dataset.sheetKeyboardOpen on mobile keyboard open and close", () => {
+    const visualListeners = new Map<string, Set<() => void>>();
+    const windowListeners = new Map<string, Set<() => void>>();
+    const fakeVisual = {
+      height: 750,
+      offsetTop: 0,
+      addEventListener: vi.fn((type: string, cb: () => void) => {
+        if (!visualListeners.has(type)) visualListeners.set(type, new Set());
+        visualListeners.get(type)!.add(cb);
+      }),
+      removeEventListener: vi.fn((type: string, cb: () => void) => {
+        visualListeners.get(type)?.delete(cb);
+      }),
+    };
+    vi.stubGlobal("window", {
+      visualViewport: fakeVisual,
+      addEventListener: vi.fn((type: string, cb: () => void) => {
+        if (!windowListeners.has(type)) windowListeners.set(type, new Set());
+        windowListeners.get(type)!.add(cb);
+      }),
+      removeEventListener: vi.fn((type: string, cb: () => void) => {
+        windowListeners.get(type)?.delete(cb);
+      }),
+    });
+
+    const tree = renderSheetTree(true);
+    const anchorEl = findByDataSlot(tree, "sheet-fixed-anchor");
+    const fakeAnchor = new FakeHTMLElement({ top: 750, bottom: 750 });
+    anchorEl!.props.ref!.current = fakeAnchor;
+    runEffects();
+
+    expect("sheetKeyboardOpen" in document.documentElement.dataset).toBe(false);
+
+    // Keyboard opens (resizes-content): works even without standaloneIOS.
+    fakeVisual.height = 440;
+    fakeAnchor.setRect({ top: 440, bottom: 440 });
+    for (const cb of visualListeners.get("resize") ?? []) cb();
+    for (const cb of windowListeners.get("resize") ?? []) cb();
+    flushAnimationFrames();
+
+    const openTree = renderSheetTree(true);
+    const openAnchor = findByDataSlot(openTree, "sheet-fixed-anchor");
+    openAnchor!.props.ref!.current = fakeAnchor;
+    runEffects();
+
+    expect(document.documentElement.dataset.sheetKeyboardOpen).toBe("");
+    expect(openAnchor?.props["data-keyboard-open"]).toBe("");
+
+    // Keyboard closes: dataset attribute and anchor marker are removed.
+    fakeVisual.height = 750;
+    fakeAnchor.setRect({ top: 750, bottom: 750 });
+    for (const cb of visualListeners.get("resize") ?? []) cb();
+    for (const cb of windowListeners.get("resize") ?? []) cb();
+    flushAnimationFrames();
+
+    flushCleanups();
+    const closedKbTree = renderSheetTree(true);
+    const closedKbAnchor = findByDataSlot(closedKbTree, "sheet-fixed-anchor");
+    closedKbAnchor!.props.ref!.current = fakeAnchor;
+    runEffects();
+
+    expect("sheetKeyboardOpen" in document.documentElement.dataset).toBe(false);
+    expect(closedKbAnchor?.props["data-keyboard-open"]).toBeUndefined();
+  });
+
+  it("clears documentElement.dataset.sheetKeyboardOpen when the sheet closes", () => {
+    const visualListeners = new Map<string, Set<() => void>>();
+    const fakeVisual = {
+      height: 616,
+      offsetTop: 0,
+      addEventListener: vi.fn((type: string, cb: () => void) => {
+        if (!visualListeners.has(type)) visualListeners.set(type, new Set());
+        visualListeners.get(type)!.add(cb);
+      }),
+      removeEventListener: vi.fn((type: string, cb: () => void) => {
+        visualListeners.get(type)?.delete(cb);
+      }),
+    };
+    vi.stubGlobal("window", {
+      visualViewport: fakeVisual,
+      addEventListener: vi.fn(),
+      removeEventListener: vi.fn(),
+    });
+
+    const tree = renderSheetTree(true);
+    const anchorEl = findByDataSlot(tree, "sheet-fixed-anchor");
+    anchorEl!.props.ref!.current = new FakeHTMLElement({ top: 844, bottom: 844 });
+    runEffects();
+
+    fakeVisual.height = 352;
+    fakeVisual.offsetTop = 196.66;
+    for (const cb of visualListeners.get("resize") ?? []) cb();
+    flushAnimationFrames();
+
+    renderSheetTree(true);
+    runEffects();
+    expect(document.documentElement.dataset.sheetKeyboardOpen).toBe("");
+
+    flushCleanups();
+    renderSheetTree(false);
+    runEffects();
+    expect("sheetKeyboardOpen" in document.documentElement.dataset).toBe(false);
+  });
+
+  it("never sets documentElement.dataset.sheetKeyboardOpen on desktop sideways sheets", () => {
+    mockedSideways = true;
+    const visualListeners = new Map<string, Set<() => void>>();
+    const fakeVisual = {
+      height: 750,
+      offsetTop: 0,
+      addEventListener: vi.fn((type: string, cb: () => void) => {
+        if (!visualListeners.has(type)) visualListeners.set(type, new Set());
+        visualListeners.get(type)!.add(cb);
+      }),
+      removeEventListener: vi.fn((type: string, cb: () => void) => {
+        visualListeners.get(type)?.delete(cb);
+      }),
+    };
+    vi.stubGlobal("window", {
+      visualViewport: fakeVisual,
+      addEventListener: vi.fn(),
+      removeEventListener: vi.fn(),
+    });
+
+    renderSheetTree(true);
+    runEffects();
+
+    fakeVisual.height = 440;
+    for (const cb of visualListeners.get("resize") ?? []) cb();
+    flushAnimationFrames();
+
+    renderSheetTree(true);
+    runEffects();
+    expect("sheetKeyboardOpen" in document.documentElement.dataset).toBe(false);
   });
 });
