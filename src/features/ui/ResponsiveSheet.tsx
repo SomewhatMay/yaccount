@@ -28,8 +28,6 @@ const CLOSED_GEOMETRY: SheetGeometry = {
   maxHeight: null,
 };
 
-let openSheetKeyboardCount = 0;
-
 function useKeyboardInset(
   active: boolean,
   fixedAnchorRef: React.RefObject<HTMLDivElement | null>,
@@ -147,19 +145,6 @@ export function ResponsiveSheet({
   const mobileKeyboardOpen = open && !sideways && (inset > 0 || maxHeight !== null);
   const standaloneKeyboardOpen = standaloneIOS && mobileKeyboardOpen;
   const wasStandaloneKeyboardOpen = useRef(false);
-
-  useEffect(() => {
-    const root = typeof document !== "undefined" ? document.documentElement : null;
-    if (!mobileKeyboardOpen || !root) return;
-    openSheetKeyboardCount += 1;
-    root.dataset.sheetKeyboardOpen = "";
-    return () => {
-      openSheetKeyboardCount = Math.max(0, openSheetKeyboardCount - 1);
-      if (openSheetKeyboardCount === 0) {
-        delete root.dataset.sheetKeyboardOpen;
-      }
-    };
-  }, [mobileKeyboardOpen]);
 
   useEffect(() => {
     const dismissed = wasStandaloneKeyboardOpen.current && !standaloneKeyboardOpen;
@@ -286,10 +271,12 @@ export function ResponsiveSheet({
             }
           }}
           className={cn(
-            "after:bg-popover max-w-full min-w-0 touch-pan-y gap-0 after:pointer-events-none after:absolute after:inset-x-0 after:top-full after:h-[var(--sheet-occlusion,0px)] after:content-['']",
+            "max-w-full min-w-0 touch-pan-y gap-0 after:pointer-events-none after:absolute after:inset-x-0 after:top-full after:h-[var(--sheet-occlusion,0px)] after:content-['']",
             // A bottom sheet stops short of the top edge so the screen behind it
             // stays visible — you are editing a row, not leaving the ledger.
-            "data-[side=bottom]:max-h-[min(88svh,calc(100svh_-_var(--kb,0px)),var(--sheet-max-h,100svh))] data-[side=bottom]:rounded-t-2xl",
+            // Share `--background` with the root canvas so iOS WebKit's native
+            // keyboard accessory under-page paint blends seamlessly.
+            "data-[side=bottom]:bg-background data-[side=bottom]:after:bg-background data-[side=bottom]:max-h-[min(88svh,calc(100svh_-_var(--kb,0px)),var(--sheet-max-h,100svh))] data-[side=bottom]:rounded-t-2xl",
             "sm:max-w-md",
             className,
           )}
