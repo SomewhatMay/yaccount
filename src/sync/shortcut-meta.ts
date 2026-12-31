@@ -28,6 +28,8 @@ interface Usage {
 }
 
 const HASH_STORAGE_KEY = "yaccount.shortcut_meta_hash";
+/** Stay safely under the Worker's 16 KB `PUT /shortcut/meta` body cap. */
+const MAX_SHORTCUT_META_BYTES = 15_360;
 
 function normalizeVendor(value: string): string {
   return value.trim().normalize("NFC").toLocaleLowerCase();
@@ -128,13 +130,39 @@ export function buildShortcutMeta(input: {
     ...rankByUsage(partitioned.archivedGoal, containerUsage),
   ].map((c) => ({ id: c.id, name: c.name }));
 
-  const vendorRecall: Record<string, { categoryId: string; containerId: string }> = {};
-  for (const key of [...recallCandidates.keys()].sort()) {
-    const match = recallCandidates.get(key)!;
-    vendorRecall[key] = {
+  const byRecency = [...recallCandidates.entries()].sort(([ak, av], [bk, bv]) => {
+    if (av.recent !== bv.recent) return av.recent < bv.recent ? 1 : -1;
+    if (av.id !== bv.id) return av.id < bv.id ? 1 : -1;
+    return ak < bk ? -1 : ak > bk ? 1 : 0;
+  });
+
+  const encoder = new TextEncoder();
+  let totalBytes = encoder.encode(
+    JSON.stringify({
+      categories: rankedCategories,
+      containers: rankedContainers,
+      vendorRecall: {},
+    }),
+  ).byteLength;
+
+  const kept: Array<[string, { categoryId: string; containerId: string }]> = [];
+  for (const [key, match] of byRecency) {
+    const value = {
       categoryId: match.categoryId,
       containerId: match.containerId,
     };
+    const entryBytes =
+      encoder.encode(`${JSON.stringify(key)}:${JSON.stringify(value)}`).byteLength +
+      (kept.length > 0 ? 1 : 0);
+    if (totalBytes + entryBytes > MAX_SHORTCUT_META_BYTES) break;
+    kept.push([key, value]);
+    totalBytes += entryBytes;
+  }
+
+  kept.sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0));
+  const vendorRecall: Record<string, { categoryId: string; containerId: string }> = {};
+  for (const [key, value] of kept) {
+    vendorRecall[key] = value;
   }
 
   return {

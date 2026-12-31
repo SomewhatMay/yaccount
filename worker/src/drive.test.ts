@@ -37,6 +37,12 @@ class FakeDriveApi {
   files = new Map<string, { id: string; content: string }>();
   createdCount = 0;
   updatedCount = 0;
+  listQueries: string[] = [];
+  paginatedPages: Array<{
+    files: Array<{ id: string; name: string }>;
+    nextPageToken?: string;
+  }> | null = null;
+  onDownload: ((id: string) => void) | null = null;
 
   fetch: typeof fetch = async (input, init) => {
     const url =
@@ -52,7 +58,8 @@ class FakeDriveApi {
       method === "GET" &&
       url.startsWith("https://www.googleapis.com/drive/v3/files?")
     ) {
-      const q = new URL(url).searchParams.get("q") ?? "";
+      const parsedUrl = new URL(url);
+      const q = parsedUrl.searchParams.get("q") ?? "";
       if (q.includes("mimeType = 'application/vnd.google-apps.folder'")) {
         return new Response(
           JSON.stringify({
@@ -60,6 +67,13 @@ class FakeDriveApi {
           }),
           { status: 200 },
         );
+      }
+      this.listQueries.push(q);
+      if (this.paginatedPages) {
+        const token = parsedUrl.searchParams.get("pageToken");
+        const pageIndex = token ? Number(token.replace("page-", "")) - 1 : 0;
+        const page = this.paginatedPages[pageIndex] ?? { files: [] };
+        return new Response(JSON.stringify(page), { status: 200 });
       }
       const files = [...this.files.entries()].map(([name, f]) => ({ id: f.id, name }));
       return new Response(JSON.stringify({ files }), { status: 200 });
@@ -73,7 +87,8 @@ class FakeDriveApi {
 
     // Download file content
     if (method === "GET" && url.includes("alt=media")) {
-      const id = url.split("/files/")[1]?.split("?")[0];
+      const id = url.split("/files/")[1]?.split("?")[0] ?? "";
+      this.onDownload?.(id);
       for (const file of this.files.values()) {
         if (file.id === id) return new Response(file.content, { status: 200 });
       }
@@ -179,5 +194,71 @@ describe("worker/drive", () => {
       .split("\n")
       .map((l) => JSON.parse(l));
     expect(lines).toEqual([op2, op3]); // op1 dropped because it's already in snapshot.json
+  });
+
+  it("restricts Drive list query to ledger_shortcut.json and snapshot.json and follows nextPageToken pagination", async () => {
+    const drive = new FakeDriveApi();
+    const op1 = makeOp("op-1");
+    const op2 = makeOp("op-2");
+    const op3 = makeOp("op-3");
+    drive.files.set("snapshot.json", {
+      id: "file-snapshot",
+      content: JSON.stringify({ v: 1, ops: [op1] }),
+    });
+    drive.files.set("ledger_shortcut.json", {
+      id: "file-ledger",
+      content: `${JSON.stringify(op1)}\n${JSON.stringify(op2)}\n`,
+    });
+    drive.paginatedPages = [
+      {
+        files: [{ id: "file-snapshot", name: "snapshot.json" }],
+        nextPageToken: "page-2",
+      },
+      {
+        files: [{ id: "file-ledger", name: "ledger_shortcut.json" }],
+      },
+    ];
+
+    await appendShortcutOp("access-token", op3, drive.fetch);
+
+    expect(drive.listQueries).toHaveLength(2);
+    for (const q of drive.listQueries) {
+      expect(q).toContain("(name = 'ledger_shortcut.json' or name = 'snapshot.json')");
+    }
+    expect(drive.updatedCount).toBe(1);
+    expect(drive.createdCount).toBe(0);
+    const saved = drive.files.get("ledger_shortcut.json")?.content ?? "";
+    const lines = saved
+      .trim()
+      .split("\n")
+      .map((l) => JSON.parse(l));
+    expect(lines).toEqual([op2, op3]);
+  });
+
+  it("recreates ledger_shortcut.json via createLedgerFile when download returns 404 (runDriveReset race)", async () => {
+    const drive = new FakeDriveApi();
+    const op1 = makeOp("op-1");
+    const op2 = makeOp("op-2");
+    drive.files.set("ledger_shortcut.json", {
+      id: "file-ledger-deleted",
+      content: `${JSON.stringify(op1)}\n`,
+    });
+    // Simulate runDriveReset deleting ledger_shortcut.json between list and download
+    drive.onDownload = (id) => {
+      if (id === "file-ledger-deleted") {
+        drive.files.delete("ledger_shortcut.json");
+      }
+    };
+
+    await appendShortcutOp("access-token", op2, drive.fetch);
+
+    expect(drive.createdCount).toBe(1);
+    expect(drive.updatedCount).toBe(0);
+    const saved = drive.files.get("ledger_shortcut.json")?.content ?? "";
+    const lines = saved
+      .trim()
+      .split("\n")
+      .map((l) => JSON.parse(l));
+    expect(lines).toEqual([op2]);
   });
 });

@@ -217,4 +217,53 @@ describe("sync/shortcut-meta", () => {
 
     expect(fetchMock).toHaveBeenCalledTimes(2);
   });
+
+  it("caps vendorRecall by recency to stay <= 15_360 UTF-8 bytes while keeping keys sorted", () => {
+    const coffee = makeCategory({ id: "cat-coffee", name: "Coffee", type: "expense" });
+    const groceries = makeCategory({
+      id: "cat-groceries",
+      name: "Groceries",
+      type: "expense",
+    });
+    const general = makeContainer({ id: "general", name: "General" });
+    const visa = makeContainer({ id: "cont-visa", name: "Visa" });
+
+    const transactions = Array.from({ length: 260 }, (_, i) => {
+      const idx = String(i).padStart(3, "0");
+      const enteredAt = new Date(Date.UTC(2025, 0, 1) + i * 3_600_000).toISOString();
+      return makeTransaction({
+        id: `tx-${idx}`,
+        date: enteredAt.slice(0, 10),
+        amount: -500 - i,
+        vendor_source: `Vendor ${idx} Artisan Roasters & Market Place`,
+        category_id: i % 2 === 0 ? "cat-coffee" : "cat-groceries",
+        container_id: i % 2 === 0 ? "general" : "cont-visa",
+        entered_at: enteredAt,
+      });
+    });
+
+    const meta = buildShortcutMeta({
+      categories: [coffee, groceries],
+      containers: [general, visa],
+      goals: [],
+      transactions,
+    });
+
+    expect(validateShortcutMeta(meta).ok).toBe(true);
+    const bytes = new TextEncoder().encode(JSON.stringify(meta)).byteLength;
+    expect(bytes).toBeLessThanOrEqual(15_360);
+
+    const keys = Object.keys(meta.vendorRecall);
+    expect(keys.length).toBeGreaterThan(0);
+    expect(keys.length).toBeLessThan(260);
+    // Keys remain sorted for deterministic hashing
+    expect(keys).toEqual([...keys].sort());
+
+    // Newest vendors are retained, oldest vendors are evicted
+    expect(meta.vendorRecall["vendor 259 artisan roasters & market place"]).toBeDefined();
+    expect(meta.vendorRecall["vendor 258 artisan roasters & market place"]).toBeDefined();
+    expect(
+      meta.vendorRecall["vendor 000 artisan roasters & market place"],
+    ).toBeUndefined();
+  });
 });

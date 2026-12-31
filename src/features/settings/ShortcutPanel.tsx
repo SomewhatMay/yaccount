@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { useAtomValue } from "jotai";
 import { toast } from "sonner";
 import {
   CheckIcon,
@@ -11,6 +12,7 @@ import {
   Trash2Icon,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { syncStatusAtom } from "@/features/store";
 import { ConfirmDestructive } from "@/features/ui";
 import {
   getShortcutTokenStatus,
@@ -32,8 +34,9 @@ function formatDateTime(iso: string | null): string | null {
  * CLI or Cloudflare dashboard needed to generate, rotate, or revoke.
  */
 export function ShortcutPanel() {
-  const workerUrl = getWorkerUrl();
-  const deviceToken = getStoredDeviceToken();
+  const syncStatus = useAtomValue(syncStatusAtom);
+  const [workerUrl, setWorkerUrl] = useState("");
+  const [deviceToken, setDeviceToken] = useState<string | null>(null);
 
   const [status, setStatus] = useState<ShortcutTokenStatus>({
     active: false,
@@ -49,22 +52,34 @@ export function ShortcutPanel() {
   const loading = sessionKey !== null && loadedKey !== sessionKey;
 
   useEffect(() => {
-    if (!sessionKey || !workerUrl) return;
     let cancelled = false;
-    void getShortcutTokenStatus(workerUrl)
-      .then((next) => {
-        if (!cancelled) setStatus(next);
-      })
-      .catch(() => {
+    void (async () => {
+      const nextWorkerUrl = getWorkerUrl();
+      const nextDeviceToken = getStoredDeviceToken();
+      if (cancelled) return;
+      setWorkerUrl(nextWorkerUrl);
+      setDeviceToken(nextDeviceToken);
+
+      const nextKey =
+        nextWorkerUrl && nextDeviceToken ? `${nextWorkerUrl}|${nextDeviceToken}` : null;
+      if (!nextKey || !nextWorkerUrl) {
+        setStatus({ active: false, createdAt: null });
+        setLoadedKey(null);
+        return;
+      }
+      try {
+        const nextStatus = await getShortcutTokenStatus(nextWorkerUrl);
+        if (!cancelled) setStatus(nextStatus);
+      } catch {
         if (!cancelled) setStatus({ active: false, createdAt: null });
-      })
-      .finally(() => {
-        if (!cancelled) setLoadedKey(sessionKey);
-      });
+      } finally {
+        if (!cancelled) setLoadedKey(nextKey);
+      }
+    })();
     return () => {
       cancelled = true;
     };
-  }, [sessionKey, workerUrl]);
+  }, [syncStatus]);
 
   async function copyValue(label: string, value: string, field: string): Promise<void> {
     try {

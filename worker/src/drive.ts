@@ -76,13 +76,25 @@ async function listFolderFiles(
   accessToken: string,
   fetchImpl: typeof fetch,
 ): Promise<DriveFileEntry[]> {
-  const q = encodeURIComponent(`'${folderId}' in parents and trashed = false`);
-  const list = await driveJson<{ files?: DriveFileEntry[] }>(
-    `${DRIVE_FILES_API}?spaces=appDataFolder&fields=files(id,name)&q=${q}`,
-    accessToken,
-    fetchImpl,
+  const q = encodeURIComponent(
+    `'${folderId}' in parents and trashed = false and (name = '${SHORTCUT_LEDGER_NAME}' or name = '${SNAPSHOT_NAME}')`,
   );
-  return list.files ?? [];
+  const files: DriveFileEntry[] = [];
+  let pageToken: string | undefined;
+  do {
+    const tokenParam = pageToken ? `&pageToken=${encodeURIComponent(pageToken)}` : "";
+    const list = await driveJson<{
+      files?: DriveFileEntry[];
+      nextPageToken?: string;
+    }>(
+      `${DRIVE_FILES_API}?spaces=appDataFolder&fields=nextPageToken,files(id,name)&q=${q}${tokenParam}`,
+      accessToken,
+      fetchImpl,
+    );
+    if (list.files) files.push(...list.files);
+    pageToken = list.nextPageToken || undefined;
+  } while (pageToken);
+  return files;
 }
 
 async function downloadText(
@@ -200,24 +212,28 @@ export async function appendShortcutOp(
   const snapshotFile = files.find((f) => f.name === SNAPSHOT_NAME);
 
   let survivingOps: unknown[] = [];
+  let ledgerExists = false;
 
   if (ledgerFile) {
     const existingText = await downloadText(ledgerFile.id, accessToken, fetchImpl);
-    if (existingText && existingText.trim().length > 0) {
-      const existingOps = parseJsonlOps(existingText);
-      let foldedIds = new Set<string>();
-      if (snapshotFile) {
-        const snapText = await downloadText(snapshotFile.id, accessToken, fetchImpl);
-        if (snapText) foldedIds = parseSnapshotOpIds(snapText);
+    if (existingText !== null) {
+      ledgerExists = true;
+      if (existingText.trim().length > 0) {
+        const existingOps = parseJsonlOps(existingText);
+        let foldedIds = new Set<string>();
+        if (snapshotFile) {
+          const snapText = await downloadText(snapshotFile.id, accessToken, fetchImpl);
+          if (snapText) foldedIds = parseSnapshotOpIds(snapText);
+        }
+        survivingOps = existingOps.filter((item) => !foldedIds.has(item.id));
       }
-      survivingOps = existingOps.filter((item) => !foldedIds.has(item.id));
     }
   }
 
   survivingOps.push(op);
   const nextContent = survivingOps.map((item) => JSON.stringify(item)).join("\n") + "\n";
 
-  if (ledgerFile) {
+  if (ledgerFile && ledgerExists) {
     await updateLedgerFile(ledgerFile.id, nextContent, accessToken, fetchImpl);
   } else {
     await createLedgerFile(folderId, nextContent, accessToken, fetchImpl);
