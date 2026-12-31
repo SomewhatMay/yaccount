@@ -130,8 +130,9 @@
   }
 }
 
-/* WebKit may expose the root canvas behind the standalone keyboard chrome. */
-html:has([data-slot="sheet-fixed-anchor"][data-keyboard-open]) {
+/* WebKit may expose the root/body canvas behind the mobile keyboard chrome. */
+html[data-sheet-keyboard-open],
+html[data-sheet-keyboard-open] body {
   background-color: var(--popover);
 }
 

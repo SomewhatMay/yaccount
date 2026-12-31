@@ -28,6 +28,8 @@ const CLOSED_GEOMETRY: SheetGeometry = {
   maxHeight: null,
 };
 
+let openSheetKeyboardCount = 0;
+
 function useKeyboardInset(
   active: boolean,
   fixedAnchorRef: React.RefObject<HTMLDivElement | null>,
@@ -127,8 +129,13 @@ export function ResponsiveSheet({
   // Prerender assumes the wider layout; the client corrects it on hydration.
   const sideways = useMediaQuery(SM_UP, true);
   const standalone = useMediaQuery("(display-mode: standalone)");
+  const isStandalone =
+    standalone ||
+    (typeof navigator !== "undefined" &&
+      (navigator as Navigator & { standalone?: boolean }).standalone === true);
   const standaloneIOS =
-    standalone &&
+    isStandalone &&
+    typeof navigator !== "undefined" &&
     (/^(iPhone|iPad|iPod)$/.test(navigator.platform) ||
       (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1));
   const fixedAnchorRef = useRef<HTMLDivElement>(null);
@@ -137,8 +144,22 @@ export function ResponsiveSheet({
   const titleRef = useRef<HTMLHeadingElement>(null);
   const bodyRef = useRef<HTMLDivElement>(null);
   const revealFrameRef = useRef(0);
-  const standaloneKeyboardOpen = standaloneIOS && (inset > 0 || maxHeight !== null);
+  const mobileKeyboardOpen = open && !sideways && (inset > 0 || maxHeight !== null);
+  const standaloneKeyboardOpen = standaloneIOS && mobileKeyboardOpen;
   const wasStandaloneKeyboardOpen = useRef(false);
+
+  useEffect(() => {
+    const root = typeof document !== "undefined" ? document.documentElement : null;
+    if (!mobileKeyboardOpen || !root) return;
+    openSheetKeyboardCount += 1;
+    root.dataset.sheetKeyboardOpen = "";
+    return () => {
+      openSheetKeyboardCount = Math.max(0, openSheetKeyboardCount - 1);
+      if (openSheetKeyboardCount === 0) {
+        delete root.dataset.sheetKeyboardOpen;
+      }
+    };
+  }, [mobileKeyboardOpen]);
 
   useEffect(() => {
     const dismissed = wasStandaloneKeyboardOpen.current && !standaloneKeyboardOpen;
@@ -249,7 +270,7 @@ export function ResponsiveSheet({
             ref={fixedAnchorRef}
             aria-hidden="true"
             data-slot="sheet-fixed-anchor"
-            data-keyboard-open={standaloneKeyboardOpen ? "" : undefined}
+            data-keyboard-open={mobileKeyboardOpen ? "" : undefined}
             className="pointer-events-none fixed inset-x-0 bottom-0 h-0"
           />,
           document.body,
