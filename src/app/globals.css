@@ -126,14 +126,8 @@
     @apply bg-background text-foreground;
   }
   html {
-    @apply font-sans;
+    @apply bg-background font-sans;
   }
-}
-
-/* WebKit may expose the root/body canvas behind the mobile keyboard chrome. */
-html[data-sheet-keyboard-open],
-html[data-sheet-keyboard-open] body {
-  background-color: var(--popover);
 }
 
 /* ═══ yaccount — "The Standing Register" (M11 design system v2) ═══════════════

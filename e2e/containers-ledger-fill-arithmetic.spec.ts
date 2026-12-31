@@ -421,28 +421,28 @@ test.describe("Containers, ledger category filter, fill button, and arithmetic",
     const amount = page.getByLabel("Amount");
     const html = page.locator("html");
     const body = page.locator("body");
-    const idleHtmlColor = await html.evaluate(
+    const canvasColor = await body.evaluate(
       (node) => getComputedStyle(node).backgroundColor,
     );
-    const idleBodyColor = await body.evaluate(
-      (node) => getComputedStyle(node).backgroundColor,
-    );
-    const sheetColor = await sheet.evaluate(
-      (node) => getComputedStyle(node).backgroundColor,
-    );
-    expect(idleBodyColor).not.toBe(sheetColor);
+    expect(canvasColor).not.toBe("rgba(0, 0, 0, 0)");
+
+    await expect(html).toHaveCSS("background-color", canvasColor);
+    await expect(body).toHaveCSS("background-color", canvasColor);
+    await expect(sheet).toHaveCSS("background-color", canvasColor);
 
     await amount.focus();
     await page.setViewportSize({ width: 390, height: 440 });
-    await expect(html).toHaveCSS("background-color", sheetColor);
-    await expect(body).toHaveCSS("background-color", sheetColor);
+    await expect(html).toHaveCSS("background-color", canvasColor);
+    await expect(body).toHaveCSS("background-color", canvasColor);
+    await expect(sheet).toHaveCSS("background-color", canvasColor);
     await expect(amount).toBeFocused();
 
     // Resize without blurring first, as when iOS dismisses the keyboard
     // while the browser still has an active text input.
     await page.setViewportSize({ width: 390, height: 844 });
-    await expect(html).toHaveCSS("background-color", idleHtmlColor);
-    await expect(body).toHaveCSS("background-color", idleBodyColor);
+    await expect(html).toHaveCSS("background-color", canvasColor);
+    await expect(body).toHaveCSS("background-color", canvasColor);
+    await expect(sheet).toHaveCSS("background-color", canvasColor);
     await expect(amount).not.toBeFocused();
     await expect(sheet).toBeVisible();
   });
