@@ -1,9 +1,16 @@
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   DEVICE_TOKEN_KEY,
+  WORKER_URL_STORAGE_KEY,
   captureDeviceTokenFromHash,
+  clearStoredWorkerUrl,
   createWorkerAuthProvider,
+  getStoredWorkerUrl,
+  getWorkerUrl,
+  setStoredWorkerUrl,
+  validateWorkerUrl,
 } from "./worker";
+import { getAuthProvider, resetAuthProvider } from "./web";
 
 function createFakeStorage(): Storage {
   const map = new Map<string, string>();
@@ -149,5 +156,149 @@ describe("auth/worker", () => {
     expect(assign).toHaveBeenCalledWith(
       "https://worker.example.dev/auth/login?origin=https%3A%2F%2Fsomewhatmay.github.io&return_path=%2Fyaccount%2F",
     );
+  });
+
+  describe("validateWorkerUrl", () => {
+    it("accepts https origins, trims whitespace, strips trailing slashes, and preserves non-root paths", () => {
+      expect(validateWorkerUrl("https://yaccount-bridge.my-sub.workers.dev")).toBe(
+        "https://yaccount-bridge.my-sub.workers.dev",
+      );
+      expect(validateWorkerUrl("  https://worker.example.dev///  ")).toBe(
+        "https://worker.example.dev",
+      );
+      expect(validateWorkerUrl("https://example.com/yaccount-worker/")).toBe(
+        "https://example.com/yaccount-worker",
+      );
+    });
+
+    it("allows http://localhost and http://127.0.0.1 (with or without port) for local dev/E2E", () => {
+      expect(validateWorkerUrl("http://localhost")).toBe("http://localhost");
+      expect(validateWorkerUrl("http://localhost:8787/")).toBe("http://localhost:8787");
+      expect(validateWorkerUrl("http://127.0.0.1")).toBe("http://127.0.0.1");
+      expect(validateWorkerUrl("http://127.0.0.1:8787/bridge/")).toBe(
+        "http://127.0.0.1:8787/bridge",
+      );
+    });
+
+    it("rejects non-localhost http, credentials, query strings, hashes, and invalid schemes", () => {
+      expect(validateWorkerUrl("")).toBeNull();
+      expect(validateWorkerUrl("   ")).toBeNull();
+      expect(validateWorkerUrl("not-a-url")).toBeNull();
+      expect(validateWorkerUrl("http://example.com")).toBeNull();
+      expect(validateWorkerUrl("http://127.0.0.2:8787")).toBeNull();
+      expect(validateWorkerUrl("http://localhost.evil.com")).toBeNull();
+      expect(validateWorkerUrl("https://user:pass@worker.example.dev")).toBeNull();
+      expect(validateWorkerUrl("https://user@worker.example.dev")).toBeNull();
+      expect(validateWorkerUrl("https://worker.example.dev?foo=bar")).toBeNull();
+      expect(validateWorkerUrl("https://worker.example.dev?")).toBeNull();
+      expect(validateWorkerUrl("https://worker.example.dev#frag")).toBeNull();
+      expect(validateWorkerUrl("https://worker.example.dev#")).toBeNull();
+      expect(validateWorkerUrl("javascript:alert(1)")).toBeNull();
+      expect(validateWorkerUrl("ftp://worker.example.dev")).toBeNull();
+    });
+  });
+
+  describe("stored Worker URL & precedence", () => {
+    const origEnv = process.env.NEXT_PUBLIC_YACCOUNT_AUTH_WORKER_URL;
+    const origClientId = process.env.NEXT_PUBLIC_GOOGLE_WEB_CLIENT_ID;
+    const origGlobal = (globalThis as { __YACCOUNT_AUTH_WORKER_URL__?: unknown })
+      .__YACCOUNT_AUTH_WORKER_URL__;
+
+    afterEach(() => {
+      if (origEnv === undefined) {
+        delete process.env.NEXT_PUBLIC_YACCOUNT_AUTH_WORKER_URL;
+      } else {
+        process.env.NEXT_PUBLIC_YACCOUNT_AUTH_WORKER_URL = origEnv;
+      }
+      if (origClientId === undefined) {
+        delete process.env.NEXT_PUBLIC_GOOGLE_WEB_CLIENT_ID;
+      } else {
+        process.env.NEXT_PUBLIC_GOOGLE_WEB_CLIENT_ID = origClientId;
+      }
+      if (origGlobal === undefined) {
+        delete (globalThis as { __YACCOUNT_AUTH_WORKER_URL__?: unknown })
+          .__YACCOUNT_AUTH_WORKER_URL__;
+      } else {
+        (
+          globalThis as { __YACCOUNT_AUTH_WORKER_URL__?: unknown }
+        ).__YACCOUNT_AUTH_WORKER_URL__ = origGlobal;
+      }
+      resetAuthProvider();
+    });
+
+    it("stores, reads, validates, and clears WORKER_URL_STORAGE_KEY", () => {
+      expect(WORKER_URL_STORAGE_KEY).toBe("yaccount.auth_worker_url");
+      const storage = createFakeStorage();
+
+      expect(getStoredWorkerUrl(storage)).toBeNull();
+      expect(setStoredWorkerUrl("https://my-worker.example.dev/", storage)).toBe(
+        "https://my-worker.example.dev",
+      );
+      expect(storage.getItem(WORKER_URL_STORAGE_KEY)).toBe(
+        "https://my-worker.example.dev",
+      );
+      expect(getStoredWorkerUrl(storage)).toBe("https://my-worker.example.dev");
+
+      expect(() => setStoredWorkerUrl("http://example.com", storage)).toThrow();
+
+      // Corrupted value in storage is ignored
+      storage.setItem(WORKER_URL_STORAGE_KEY, "http://evil.example.com");
+      expect(getStoredWorkerUrl(storage)).toBeNull();
+
+      clearStoredWorkerUrl(storage);
+      expect(storage.getItem(WORKER_URL_STORAGE_KEY)).toBeNull();
+    });
+
+    it("resolves getWorkerUrl in order: stored > globalThis hook > env var", () => {
+      const storage = createFakeStorage();
+      delete process.env.NEXT_PUBLIC_YACCOUNT_AUTH_WORKER_URL;
+      delete (globalThis as { __YACCOUNT_AUTH_WORKER_URL__?: unknown })
+        .__YACCOUNT_AUTH_WORKER_URL__;
+
+      expect(getWorkerUrl(storage)).toBe("");
+
+      process.env.NEXT_PUBLIC_YACCOUNT_AUTH_WORKER_URL = "https://env.example.dev/";
+      expect(getWorkerUrl(storage)).toBe("https://env.example.dev");
+
+      (
+        globalThis as { __YACCOUNT_AUTH_WORKER_URL__?: unknown }
+      ).__YACCOUNT_AUTH_WORKER_URL__ = "https://global.example.dev/";
+      expect(getWorkerUrl(storage)).toBe("https://global.example.dev");
+
+      setStoredWorkerUrl("https://stored.example.dev/", storage);
+      expect(getWorkerUrl(storage)).toBe("https://stored.example.dev");
+
+      clearStoredWorkerUrl(storage);
+      expect(getWorkerUrl(storage)).toBe("https://global.example.dev");
+    });
+
+    it("resetAuthProvider resets the provider singleton so switching between GIS and Worker takes effect immediately", () => {
+      delete process.env.NEXT_PUBLIC_YACCOUNT_AUTH_WORKER_URL;
+      delete (globalThis as { __YACCOUNT_AUTH_WORKER_URL__?: unknown })
+        .__YACCOUNT_AUTH_WORKER_URL__;
+      process.env.NEXT_PUBLIC_GOOGLE_WEB_CLIENT_ID = "test-gis-client-id";
+
+      resetAuthProvider();
+      const gisProvider = getAuthProvider();
+      expect(getAuthProvider()).toBe(gisProvider);
+
+      (
+        globalThis as { __YACCOUNT_AUTH_WORKER_URL__?: unknown }
+      ).__YACCOUNT_AUTH_WORKER_URL__ = "https://switched-worker.example.dev";
+
+      // Still cached until resetAuthProvider() is called
+      expect(getAuthProvider()).toBe(gisProvider);
+
+      resetAuthProvider();
+      const workerProvider = getAuthProvider();
+      expect(workerProvider).not.toBe(gisProvider);
+
+      // Switching back to GIS after clearing Worker URL
+      delete (globalThis as { __YACCOUNT_AUTH_WORKER_URL__?: unknown })
+        .__YACCOUNT_AUTH_WORKER_URL__;
+      resetAuthProvider();
+      const restoredGisProvider = getAuthProvider();
+      expect(restoredGisProvider).not.toBe(workerProvider);
+    });
   });
 });

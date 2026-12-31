@@ -56,14 +56,14 @@ Prerequisites: Node.js 20+ and a free Cloudflare account (`npx wrangler login`).
    ```
    Note your Worker URL, e.g. `https://yaccount-auth-bridge.<subdomain>.workers.dev`.
 
-5. **Configure GitHub Pages build variable:**
-   - In your GitHub repo → **Settings → Secrets and variables → Actions → Variables**, add:
-     - Name: `NEXT_PUBLIC_YACCOUNT_AUTH_WORKER_URL`
-     - Value: `https://yaccount-auth-bridge.<subdomain>.workers.dev`
-   - Re-run your GitHub Pages deploy. Sign in once in Yaccount — your device will stay signed in across reloads and Safari ITP cycles.
+5. **Connect your Worker in Yaccount Settings (100% opt-in per user):**
+   - Open Yaccount → **Settings → Self-Hosted Auth & Shortcut Worker (Optional)**.
+   - Paste your deployed Worker URL (e.g. `https://yaccount-auth-bridge.<subdomain>.workers.dev`) and tap **Save**.
+   - Sign in once in Yaccount — your device will stay signed in across reloads and Safari ITP cycles.
+   - Public GitHub Pages builds never bake in a Worker URL; users stay on client-only Google Identity Services + DriveStore by default. (`NEXT_PUBLIC_YACCOUNT_AUTH_WORKER_URL` is only for private forks or self-hosted builds that want a default Worker pre-configured.)
 
 6. **Generate your Shortcut Token in Yaccount (zero CLI required):**
-   - Open Yaccount → **Settings → iOS Shortcut Bridge** → tap **Generate token**.
+   - In Yaccount → **Settings → Self-Hosted Auth & Shortcut Worker (Optional)** → tap **Generate token**.
    - Copy the token (shown once) and your Worker endpoints.
 
 ---

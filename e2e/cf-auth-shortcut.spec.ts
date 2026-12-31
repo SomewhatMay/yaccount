@@ -10,6 +10,69 @@ async function openReady(page: Page, path: string, marker: string | RegExp) {
 }
 
 test.describe("Cloudflare Auth & iOS Shortcut Bridge", () => {
+  test("Settings opt-in Worker URL: rejects invalid http://example.com, saves valid URL, and disconnects cleanly", async ({
+    page,
+  }) => {
+    await openReady(page, "/settings", "Settings");
+
+    const panel = page.getByTestId("shortcut-panel");
+    await expect(panel).toBeVisible();
+    await expect(
+      panel.getByRole("heading", {
+        name: "Self-Hosted Auth & Shortcut Worker (Optional)",
+      }),
+    ).toBeVisible();
+
+    const urlInput = panel.getByLabel("Worker URL");
+    await expect(urlInput).toHaveValue("");
+    await expect(panel.getByRole("button", { name: "Disconnect" })).toBeHidden();
+
+    // Reject insecure non-localhost http:// URL
+    await urlInput.fill("http://example.com");
+    await panel.getByRole("button", { name: "Save" }).click();
+    await expect(panel.getByTestId("worker-url-error")).toBeVisible();
+    expect(
+      await page.evaluate(() => window.localStorage.getItem("yaccount.auth_worker_url")),
+    ).toBeNull();
+
+    // Accept local dev/E2E http://127.0.0.1 URL (strips trailing slash)
+    await urlInput.fill("http://127.0.0.1:8787/");
+    await panel.getByRole("button", { name: "Save" }).click();
+    await expect(panel.getByTestId("worker-url-error")).toBeHidden();
+    await expect(urlInput).toHaveValue("http://127.0.0.1:8787");
+    await expect(panel.getByRole("button", { name: "Disconnect" })).toBeVisible();
+    await expect(panel.getByText("Sign in with your Worker")).toBeVisible();
+    expect(
+      await page.evaluate(() => window.localStorage.getItem("yaccount.auth_worker_url")),
+    ).toBe("http://127.0.0.1:8787");
+
+    // Seed device token + shortcut meta hash to verify Disconnect clears all three
+    await page.evaluate(() => {
+      window.localStorage.setItem("yaccount.device_token", "stale-device-token");
+      window.localStorage.setItem("yaccount.shortcut_meta_hash", "stale-hash");
+    });
+
+    // Reloading preserves the stored Worker URL cleanly
+    await openReady(page, "/settings", "Settings");
+    await expect(panel.getByLabel("Worker URL")).toHaveValue("http://127.0.0.1:8787");
+    await expect(panel.getByRole("button", { name: "Disconnect" })).toBeVisible();
+
+    // Disconnect clears URL, device token, and shortcut meta hash
+    await panel.getByRole("button", { name: "Disconnect" }).click();
+    await expect(panel.getByRole("button", { name: "Disconnect" })).toBeHidden();
+    await expect(panel.getByLabel("Worker URL")).toHaveValue("");
+    const cleared = await page.evaluate(() => ({
+      workerUrl: window.localStorage.getItem("yaccount.auth_worker_url"),
+      deviceToken: window.localStorage.getItem("yaccount.device_token"),
+      metaHash: window.localStorage.getItem("yaccount.shortcut_meta_hash"),
+    }));
+    expect(cleared).toEqual({
+      workerUrl: null,
+      deviceToken: null,
+      metaHash: null,
+    });
+  });
+
   test("Settings ShortcutPanel: 1-tap Generate, Copy, Regenerate, and Revoke via ConfirmDestructive", async ({
     page,
   }) => {

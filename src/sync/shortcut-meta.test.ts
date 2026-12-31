@@ -8,7 +8,9 @@ import {
 } from "@/core/model";
 import { validateShortcutMeta } from "../../worker/src/shortcut";
 import {
+  SHORTCUT_META_HASH_KEY,
   buildShortcutMeta,
+  clearShortcutMetaHash,
   hashShortcutMeta,
   syncShortcutMetaIfChanged,
 } from "./shortcut-meta";
@@ -265,5 +267,17 @@ describe("sync/shortcut-meta", () => {
     expect(
       meta.vendorRecall["vendor 000 artisan roasters & market place"],
     ).toBeUndefined();
+  });
+
+  it("clears the cached shortcut metadata hash from storage", () => {
+    const map = new Map<string, string>([[SHORTCUT_META_HASH_KEY, "abc123"]]);
+    const storage = {
+      removeItem: (key: string) => {
+        map.delete(key);
+      },
+    } as Storage;
+
+    clearShortcutMetaHash(storage);
+    expect(map.has(SHORTCUT_META_HASH_KEY)).toBe(false);
   });
 });

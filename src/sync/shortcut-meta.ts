@@ -27,7 +27,7 @@ interface Usage {
   recent: string;
 }
 
-const HASH_STORAGE_KEY = "yaccount.shortcut_meta_hash";
+export const SHORTCUT_META_HASH_KEY = "yaccount.shortcut_meta_hash";
 /** Stay safely under the Worker's 16 KB `PUT /shortcut/meta` body cap. */
 const MAX_SHORTCUT_META_BYTES = 15_360;
 
@@ -196,7 +196,7 @@ export interface SyncShortcutMetaDeps {
 function defaultReadHash(): string | null {
   try {
     return typeof window !== "undefined"
-      ? window.localStorage.getItem(HASH_STORAGE_KEY)
+      ? window.localStorage.getItem(SHORTCUT_META_HASH_KEY)
       : null;
   } catch {
     return null;
@@ -206,8 +206,18 @@ function defaultReadHash(): string | null {
 function defaultWriteHash(hash: string): void {
   try {
     if (typeof window !== "undefined") {
-      window.localStorage.setItem(HASH_STORAGE_KEY, hash);
+      window.localStorage.setItem(SHORTCUT_META_HASH_KEY, hash);
     }
+  } catch {
+    /* ignore */
+  }
+}
+
+export function clearShortcutMetaHash(
+  storage: Storage | null = typeof window !== "undefined" ? window.localStorage : null,
+): void {
+  try {
+    storage?.removeItem(SHORTCUT_META_HASH_KEY);
   } catch {
     /* ignore */
   }

@@ -19,6 +19,7 @@ import {
 } from "./AuthProvider";
 
 export const DEVICE_TOKEN_KEY = "yaccount.device_token";
+export const WORKER_URL_STORAGE_KEY = "yaccount.auth_worker_url";
 const AUTH_STORE_KEY = "yaccount.auth";
 
 export interface BrowserLocationLike {
@@ -58,21 +59,98 @@ function defaultHistory(): BrowserHistoryLike | null {
 }
 
 /**
- * Returns the configured Worker base URL (without trailing slash), or `""` when
- * unconfigured (preserving the GIS fallback in `web.ts`).
+ * Validate and normalize a user-supplied Cloudflare Worker base URL.
  *
- * In production builds, `NEXT_PUBLIC_YACCOUNT_AUTH_WORKER_URL` is baked in at
- * build time and always takes precedence. When unset (e.g. local dev / E2E),
- * falls back to `globalThis.__YACCOUNT_AUTH_WORKER_URL__` if provided.
+ * - Trims whitespace and strips trailing slashes.
+ * - Rejects credentials (`username`/`password`), query strings, and hashes.
+ * - Allows `https:` origins OR `http://localhost(:port)?` / `http://127.0.0.1(:port)?`
+ *   for local development and E2E testing.
+ * - Returns the normalized origin (or origin + non-root path without trailing
+ *   slash), or `null` when invalid.
  */
-export function getWorkerUrl(): string {
-  const fromEnv = process.env.NEXT_PUBLIC_YACCOUNT_AUTH_WORKER_URL?.trim();
-  if (fromEnv) return fromEnv.replace(/\/+$/, "");
+export function validateWorkerUrl(raw: string): string | null {
+  const trimmed = raw.trim();
+  if (!trimmed || trimmed.includes("?") || trimmed.includes("#")) return null;
+
+  let parsed: URL;
+  try {
+    parsed = new URL(trimmed);
+  } catch {
+    return null;
+  }
+
+  if (parsed.username || parsed.password || parsed.search || parsed.hash) {
+    return null;
+  }
+
+  const isHttps = parsed.protocol === "https:" && Boolean(parsed.hostname);
+  const isLocalHttp =
+    parsed.protocol === "http:" &&
+    (parsed.hostname === "localhost" || parsed.hostname === "127.0.0.1");
+
+  if (!isHttps && !isLocalHttp) return null;
+
+  const normalizedPath = parsed.pathname.replace(/\/+$/, "");
+  return normalizedPath ? `${parsed.origin}${normalizedPath}` : parsed.origin;
+}
+
+export function getStoredWorkerUrl(
+  storage: Storage | null = defaultStorage(),
+): string | null {
+  try {
+    const raw = storage?.getItem(WORKER_URL_STORAGE_KEY);
+    return raw ? validateWorkerUrl(raw) : null;
+  } catch {
+    return null;
+  }
+}
+
+export function setStoredWorkerUrl(
+  url: string,
+  storage: Storage | null = defaultStorage(),
+): string {
+  const normalized = validateWorkerUrl(url);
+  if (!normalized) {
+    throw new Error("auth/worker: invalid Worker URL");
+  }
+  try {
+    storage?.setItem(WORKER_URL_STORAGE_KEY, normalized);
+  } catch {
+    /* ignore storage failures */
+  }
+  return normalized;
+}
+
+export function clearStoredWorkerUrl(storage: Storage | null = defaultStorage()): void {
+  try {
+    storage?.removeItem(WORKER_URL_STORAGE_KEY);
+  } catch {
+    /* ignore */
+  }
+}
+
+/**
+ * Returns the configured Worker base URL (without trailing slash), or `""` when
+ * unconfigured (preserving the client-only GIS fallback in `web.ts`).
+ *
+ * Precedence:
+ * 1. User-configured opt-in URL in `localStorage["yaccount.auth_worker_url"]`
+ * 2. Test hook `globalThis.__YACCOUNT_AUTH_WORKER_URL__`
+ * 3. Build-time `NEXT_PUBLIC_YACCOUNT_AUTH_WORKER_URL` (private forks/self-hosted builds)
+ */
+export function getWorkerUrl(storage: Storage | null = defaultStorage()): string {
+  const fromStorage = getStoredWorkerUrl(storage);
+  if (fromStorage) return fromStorage;
+
   const fromGlobal = (globalThis as { __YACCOUNT_AUTH_WORKER_URL__?: unknown })
     .__YACCOUNT_AUTH_WORKER_URL__;
   if (typeof fromGlobal === "string" && fromGlobal.trim()) {
     return fromGlobal.trim().replace(/\/+$/, "");
   }
+
+  const fromEnv = process.env.NEXT_PUBLIC_YACCOUNT_AUTH_WORKER_URL?.trim();
+  if (fromEnv) return fromEnv.replace(/\/+$/, "");
+
   return "";
 }
 
