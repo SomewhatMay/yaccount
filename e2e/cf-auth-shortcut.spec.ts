@@ -209,18 +209,33 @@ test.describe("Cloudflare Auth & iOS Shortcut Bridge", () => {
     await page.getByLabel("Notes").fill("SUPER_SECRET_NOTE_999");
     await page.getByRole("button", { name: "Log expense" }).click();
 
-    // Wait for debounced sync + PUT /shortcut/meta
-    await expect
-      .poll(() => capturedMetaBodies.length, { timeout: 10_000 })
-      .toBeGreaterThan(0);
+    // Wait for debounced sync + PUT /shortcut/meta carrying the Coffee category and vendor recall
+    const findCoffeeMetaBody = () =>
+      capturedMetaBodies.find((raw) => {
+        try {
+          const body = JSON.parse(raw) as {
+            categories?: Array<{ name?: unknown }>;
+            vendorRecall?: Record<string, unknown>;
+          };
+          return (
+            Array.isArray(body.categories) &&
+            body.categories.some((c) => c.name === "Coffee") &&
+            Boolean(body.vendorRecall && "blue bottle" in body.vendorRecall)
+          );
+        } catch {
+          return false;
+        }
+      });
 
-    const latestRaw = capturedMetaBodies[capturedMetaBodies.length - 1]!;
-    expect(latestRaw).not.toContain("SUPER_SECRET_NOTE_999");
-    expect(latestRaw).not.toContain("1475");
-    expect(latestRaw).not.toContain("14.75");
-    expect(latestRaw).not.toContain("balance");
+    await expect.poll(findCoffeeMetaBody, { timeout: 10_000 }).toBeDefined();
 
-    const parsed = JSON.parse(latestRaw) as Record<string, unknown>;
+    const coffeeRaw = findCoffeeMetaBody()!;
+    expect(coffeeRaw).not.toContain("SUPER_SECRET_NOTE_999");
+    expect(coffeeRaw).not.toContain("1475");
+    expect(coffeeRaw).not.toContain("14.75");
+    expect(coffeeRaw).not.toContain("balance");
+
+    const parsed = JSON.parse(coffeeRaw) as Record<string, unknown>;
     expect(Object.keys(parsed).sort()).toEqual([
       "categories",
       "containers",
@@ -235,6 +250,11 @@ test.describe("Cloudflare Auth & iOS Shortcut Bridge", () => {
     for (const c of containers) {
       expect(Object.keys(c).sort()).toEqual(["id", "name"]);
     }
+    const vendorRecall = parsed.vendorRecall as Record<string, Record<string, unknown>>;
+    expect(Object.keys(vendorRecall["blue bottle"]!).sort()).toEqual([
+      "categoryId",
+      "containerId",
+    ]);
   });
 
   test("InboxView displays Uncategorized for null-category Shortcut op and opens EditTransactionSheet on Approve", async ({
@@ -243,54 +263,59 @@ test.describe("Cloudflare Auth & iOS Shortcut Bridge", () => {
     await openReady(page, "/settings", "Settings");
 
     // Import a portable Yaccount export containing 1 expense category + 1 uncategorized pending Shortcut expense
+    const exportOps = [
+      {
+        id: "op-cat-coffee",
+        ts: "2026-07-15T10:00:00.000Z",
+        type: "category.create",
+        payload: {
+          row: {
+            id: "cat-coffee",
+            name: "Coffee",
+            type: "expense",
+            icon: null,
+            color: null,
+            is_archived: false,
+            excluded_from_stats: false,
+          },
+        },
+      },
+      {
+        id: "op-shortcut-uncat",
+        ts: "2026-07-15T11:00:00.000Z",
+        type: "transaction.create",
+        payload: {
+          row: {
+            id: "tx-shortcut-1",
+            date: "2026-07-15",
+            amount: -725,
+            vendor_source: "Corner Roasters",
+            category_id: null,
+            container_id: "general",
+            to_container_id: null,
+            is_template: false,
+            template_name: null,
+            inbox_status: "pending",
+            recurring_rule_id: null,
+            recurring_occurrence_date: null,
+            notes: null,
+            reverses_id: null,
+            entered_at: "2026-07-15T11:00:00.000Z",
+            distribution_preset_id: null,
+            distribution_parent_id: null,
+            yearMonth: "2026-07",
+          },
+        },
+      },
+    ];
     const exportPayload = {
-      format: "yaccount-export",
-      v: 1,
+      format: "yaccount.export",
+      version: 1,
       exportedAt: "2026-07-15T12:00:00.000Z",
-      ops: [
-        {
-          id: "op-cat-coffee",
-          ts: "2026-07-15T10:00:00.000Z",
-          type: "category.create",
-          payload: {
-            row: {
-              id: "cat-coffee",
-              name: "Coffee",
-              type: "expense",
-              icon: null,
-              color: null,
-              is_archived: false,
-            },
-          },
-        },
-        {
-          id: "op-shortcut-uncat",
-          ts: "2026-07-15T11:00:00.000Z",
-          type: "transaction.create",
-          payload: {
-            row: {
-              id: "tx-shortcut-1",
-              date: "2026-07-15",
-              amount: -725,
-              vendor_source: "Corner Roasters",
-              category_id: null,
-              container_id: "general",
-              to_container_id: null,
-              is_template: false,
-              template_name: null,
-              inbox_status: "pending",
-              recurring_rule_id: null,
-              recurring_occurrence_date: null,
-              notes: null,
-              reverses_id: null,
-              entered_at: "2026-07-15T11:00:00.000Z",
-              distribution_preset_id: null,
-              distribution_parent_id: null,
-              yearMonth: "2026-07",
-            },
-          },
-        },
-      ],
+      appDbVersion: 1,
+      deviceId: null,
+      opCount: exportOps.length,
+      ops: exportOps,
     };
 
     const fileInput = page.locator('input[type="file"]');
@@ -303,7 +328,7 @@ test.describe("Cloudflare Auth & iOS Shortcut Bridge", () => {
     const dialog = page.getByRole("alertdialog");
     await expect(dialog).toBeVisible();
     await dialog.getByRole("textbox").fill("replace");
-    await dialog.getByRole("button", { name: "Import" }).click();
+    await dialog.getByRole("button", { name: "Replace everything", exact: true }).click();
     await expect(dialog).toBeHidden();
 
     // Navigate to Inbox and verify "Uncategorized" label (not "Transfer")
